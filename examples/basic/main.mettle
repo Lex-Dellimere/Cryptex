@@ -1,5 +1,5 @@
-// A project that uses Cryptex: encrypt a value and decrypt it again.
-//   cd examples/basic && mbuild run
+// Encrypts a value with Cryptex and decrypts it again.
+
 import "std/io";
 import "cryptex/cryptex";
 

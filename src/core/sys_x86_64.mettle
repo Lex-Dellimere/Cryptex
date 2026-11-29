@@ -1,3 +1,5 @@
+// Linux x86-64 system call numbers and memory-region hooks.
+
 /// internal: getrandom(2) system call number on Linux x86-64.
 export const CRX_SYS_GETRANDOM: int64 = 318;
 /// internal: mmap(2) system call number on Linux x86-64.

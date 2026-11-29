@@ -1,29 +1,7 @@
-// ChaCha20 keystream on x86-64 with SSSE3 (two blocks per pass) and AVX2
-// (eight or four blocks per pass), chosen at run time (crx_chacha_hw_level).
-// The scalar code in chacha.mettle stays the fallback and does any tail.
-//
-// Eight blocks: one state word of all eight blocks per register, the
-// quarter rounds done two at a time while two of the four "c" words wait on
-// the stack, then a 4x4 transpose (vpunpck*) and vperm2i128 to put each
-// block's bytes back in order. This is the layout of OpenSSL's ChaCha20_8x
-// and libsodium's u8.h (Romain Dolbeau).
-//
-// Layout: one 16-byte row of the ChaCha state per register (an AVX2 register
-// holds the same row of two blocks, one per 128-bit lane), the column round on
-// rows as they are, then the diagonal round after rotating rows 1, 2 and 3 by
-// one, two and three words with pshufd, then back. Rotations by 16 and 8 bits
-// are byte shuffles (pshufb); by 12 and 7 bits two shifts and an or. This is
-// the layout of RustCrypto's chacha20 crate (sse2 and avx2 backends) and of
-// libsodium's chacha20 SIMD code (Romain Dolbeau); see docs/references.md.
-//
-// The Mettle assembler does not know pshufb, pshufd, pslld, psrld or any
-// VEX (ymm) instruction, so those are db bytes from GNU as, with the
-// instruction beside each line. There is no branch, address or table lookup
-// that depends on the key or data, so these paths are constant time.
-// Internal: the public entry points are cr_aead_* and cr_chacha20poly1305_*.
+// ChaCha20 on x86-64 with SSSE3 and AVX2, chosen at run time; constant time. Instructions are db bytes from GNU as.
+// Layout follows OpenSSL ChaCha20_8x, libsodium (Romain Dolbeau) and RustCrypto chacha20; see docs/references.md.
 
-/// internal: 2 if this CPU has AVX2 and the OS saves ymm registers, 1 if it
-/// has SSSE3 only, else 0.
+/// internal: 2 if this CPU has AVX2 and the OS saves ymm registers, 1 if SSSE3 only, else 0.
 @naked export fn crx_chacha_hw_level() -> uint32 {
   asm {
     push rbx
@@ -56,11 +34,7 @@
   }
 }
 
-/// internal: as crx_chacha_avx2_blocks, eight blocks per pass: each
-/// register holds one state word of eight blocks; four words stay on the
-/// stack during the rounds and are wiped at the end. Needs
-/// crx_chacha_hw_level() == 2.
-/// in: nblocks >= 0 and a multiple of 8
+/// internal: as crx_chacha_avx2_blocks, eight blocks per pass; nblocks is a multiple of 8, needs crx_chacha_hw_level() == 2.
 @naked export fn crx_chacha_avx2x8_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx
@@ -395,12 +369,8 @@
   }
 }
 
-/// internal: XORs nblocks * 64 bytes of src with the ChaCha20 keystream into
-/// dst, with AVX2. st is the 16-word input state (constants, key, block
-/// counter, nonce); block i uses counter st[12] + i, wrapping modulo 2^32.
-/// st is not changed. Needs crx_chacha_hw_level() == 2.
-/// in: nblocks >= 0 and a multiple of 4; src and dst readable/writable for
-///   nblocks * 64 bytes (dst may equal src, no other overlap)
+/// internal: XORs nblocks 64-byte blocks of src with the ChaCha20 keystream into dst using AVX2; st is not changed.
+/// nblocks is a multiple of 4; the counter st[12] wraps modulo 2^32; needs crx_chacha_hw_level() == 2.
 @naked export fn crx_chacha_avx2_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx
@@ -587,9 +557,7 @@
   }
 }
 
-/// internal: as crx_chacha_avx2_blocks, with SSSE3, two blocks per pass.
-/// Needs crx_chacha_hw_level() >= 1.
-/// in: nblocks >= 0 and a multiple of 2
+/// internal: as crx_chacha_avx2_blocks with SSSE3, two blocks per pass; nblocks is a multiple of 2, needs crx_chacha_hw_level() >= 1.
 @naked export fn crx_chacha_ssse3_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx

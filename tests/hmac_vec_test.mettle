@@ -1,6 +1,4 @@
-// HMAC-SHA256 / HMAC-SHA512 against every row of tests/vectors/vec_mac.mettle
-// (generated from libsodium's init/update/final): one-shot, streaming in two
-// uneven parts, verify true, and verify false after flipping a tag bit.
+// HMAC-SHA256 and HMAC-SHA512 checks against the libsodium rows in vec_mac.mettle.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_mac";

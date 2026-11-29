@@ -1,19 +1,4 @@
-// AES-128-GCM and AES-256-GCM (NIST SP 800-38D): the FIPS 197 Appendix C.1
-// and C.3 block examples through the internal block encryption, the CTR
-// keystream against single-block encryption, every row of NIST CAVP
-// (tests/vectors/vec_cavp_aes_gcm.mettle) and Wycheproof
-// (tests/vectors/vec_wp_aes_gcm.mettle), in-place use, one context for many
-// messages, wiping, and the argument and capacity checks. Vector rows are
-// key | iv | aad | pt | ct||tag | v-or-i: "v" must encrypt to exactly
-// ct||tag and decrypt back, "i" must be rejected with CR_E_VERIFY and an
-// all-zero output.
-//
-// On an x86-64 CPU with AES-NI the library has a second path (AES-NI and
-// PCLMULQDQ). Every test runs on both: a context as cr_aes_gcm_init made it
-// (hw) and one forced onto the portable code (portable). On top of that,
-// random messages of every length 0..300 and some large ones must give the
-// same output on both paths, in place too, and the hardware GHASH, CTR and
-// block functions are compared with the portable ones directly.
+// AES-128 and AES-256 GCM (NIST SP 800-38D) tests: FIPS 197 blocks, CAVP and Wycheproof rows, AES-NI against portable.
 import "std/mem";
 import "cryptex/cryptex";
 import "cryptex/cipher/aes";
@@ -62,7 +47,6 @@ fn fips197_block(label: string, keyhex: string, keylen: int64, want: string) {
   crx_aes_skey_expand(&sk[0], rounds, &comp[0]);
   crx_aes_encrypt_block(&sk[0], rounds, &out[0], &pt[0]);
   tc_hex_eq(label + " ciphertext", &out[0], 16, want);
-  // In place.
   crx_aes_encrypt_block(&sk[0], rounds, &pt[0], &pt[0]);
   tc_hex_eq(label + " in place", &pt[0], 16, want);
 }
@@ -102,9 +86,7 @@ fn fips197() {
   }
 }
 
-// The four-block CTR keystream equals the block cipher on the counter blocks,
-// for lengths around the 16- and 64-byte boundaries and across the 32-bit
-// counter wrap.
+// CTR keystream against block encryption, including the 32-bit counter wrap.
 fn ctr_vs_block() {
   var key: uint8[32];
   var comp: uint64[30];
@@ -177,7 +159,7 @@ fn ctr_vs_block() {
   }
 }
 
-// Runs one vector row. Returns nothing; every outcome is a check.
+// Runs one vector row. Every outcome is a check.
 fn gcm_row(label: string, row: string, portable: bool) {
   var key: uint8[32];
   var iv: CrNonce12;
@@ -260,7 +242,6 @@ fn in_place(portable: bool) {
       var clen: int64 = 0;
       var plen: int64 = 0;
       tc_rc("{pn} separate buffers encrypt len {m}", cr_aes_gcm_encrypt(&ctx, &ref[0], 200, &clen, &plain[0], m, &ad[0], 20, &iv), CR_OK);
-      // In place encrypt.
       i = 0;
       while (i < 200) {
         buf[i] = plain[i];
@@ -268,7 +249,6 @@ fn in_place(portable: bool) {
       }
       tc_rc("{pn} in place encrypt len {m}", cr_aes_gcm_encrypt(&ctx, &buf[0], 200, &clen, &buf[0], m, &ad[0], 20, &iv), CR_OK);
       tc_ok("{pn} in place encrypt matches len {m}", clen == m + 16 && cr_equal(&buf[0], &ref[0], m + 16));
-      // In place decrypt.
       tc_rc("{pn} in place decrypt len {m}", cr_aes_gcm_decrypt(&ctx, &buf[0], 200, &plen, &buf[0], clen, &ad[0], 20, &iv), CR_OK);
       tc_ok("{pn} in place decrypt matches len {m}", plen == m && cr_equal(&buf[0], &plain[0], m));
       // In place decrypt of a forgery wipes the buffer.
@@ -288,8 +268,7 @@ fn in_place(portable: bool) {
   }
 }
 
-// One context, many messages: different nonces and lengths, then tamper
-// detection on each of tag, ciphertext, ad, nonce and key.
+// One context, many messages, with tamper detection on tag, ciphertext, ad, nonce and key.
 fn many_messages(portable: bool) {
   var pn: string = "hw";
   if (portable) { pn = "portable"; }
@@ -331,7 +310,6 @@ fn many_messages(portable: bool) {
       distinct = false;
     }
     if (round == 9) {
-      // Tampering, on the 63-byte message.
       var t: int32 = 0;
       while (t < 6) {
         var bad: uint8[320];
@@ -356,7 +334,6 @@ fn many_messages(portable: bool) {
         if (t == 5) { clen = clen + 1; }
         t = t + 1;
       }
-      // A different key must not verify.
       key[5] = key[5] ^ 1;
       tc_rc("{pn} other key init", init_ctx(&ctx2, &key[0], 32, portable), CR_OK);
       key[5] = key[5] ^ 1;
@@ -390,7 +367,6 @@ fn wiping_and_args(portable: bool) {
   tc_rc("{pn} uninitialized decrypt", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 32, 0, 0, &iv), CR_E_ARG);
   tc_ok("{pn} uninitialized decrypt wipes", plen == 0 && tc_all_zero(&out[0], 64));
 
-  // Key lengths.
   tc_rc("{pn} keylen 24", init_ctx(&ctx, &key[0], 24, portable), CR_E_ARG);
   tc_rc("{pn} keylen 0", init_ctx(&ctx, &key[0], 0, portable), CR_E_ARG);
   tc_rc("{pn} keylen 31", init_ctx(&ctx, &key[0], 31, portable), CR_E_ARG);
@@ -403,7 +379,6 @@ fn wiping_and_args(portable: bool) {
   tc_rc("{pn} failed re-init clears the context", init_ctx(&ctx, &key[0], 24, portable), CR_E_ARG);
   tc_rc("{pn} cleared", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
 
-  // Wipe zeroes the context.
   tc_rc("{pn} init 32", init_ctx(&ctx, &key[0], 32, portable), CR_OK);
   tc_ok("{pn} initialized context is not zero", !tc_all_zero((uint8*)&ctx.skey[0], 960) && !tc_all_zero(&ctx.h[0], 16) && ctx.ready == 1 && ctx.rounds == 14);
   if (portable) {
@@ -420,7 +395,6 @@ fn wiping_and_args(portable: bool) {
   tc_rc("{pn} wiped context is unusable", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
   cr_aes_gcm_wipe(0);
 
-  // Capacity and argument checks on a working context.
   tc_rc("{pn} init 128", init_ctx(&ctx, &key[0], 16, portable), CR_OK);
   tc_rc("{pn} encrypt exact fit", cr_aes_gcm_encrypt(&ctx, &ct[0], 48, &clen, &msg[0], 32, 0, 0, &iv), CR_OK);
   tc_ok("{pn} encrypt exact fit length", clen == 48);
@@ -465,10 +439,7 @@ fn wiping_and_args(portable: bool) {
   cr_aes_gcm_wipe(&ctx);
 }
 
-// Random messages on both paths: the same ciphertext and tag, the same
-// plaintext back (also across paths), in place, and a forgery rejected with
-// the output wiped. Every length 0..300 and some large ones, with associated
-// data of every length 0..40 and a few large.
+// Random messages on both paths: same output, same plaintext back, forgeries rejected.
 fn paths_agree() {
   var cap: int64 = 70100;
   var msg: uint8* = (uint8*)malloc(cap);
@@ -507,14 +478,12 @@ fn paths_agree() {
       tc_rc("agree encrypt hw key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxh, cth, cap, &cl1, msg, n, ad, adlen, &iv), CR_OK);
       tc_rc("agree encrypt portable key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxp, ctp, cap, &cl2, msg, n, ad, adlen, &iv), CR_OK);
       tc_ok("agree ciphertext and tag key {keylen} len {n}", cl1 == n + 16 && cl2 == n + 16 && cr_equal(cth, ctp, n + 16));
-      // Each path decrypts what the other made.
       tc_fill(out, cap, 255);
       tc_rc("agree portable decrypts hw key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, cth, cl1, ad, adlen, &iv), CR_OK);
       tc_ok("agree portable plaintext key {keylen} len {n}", pl == n && cr_equal(out, msg, n));
       tc_fill(out, cap, 255);
       tc_rc("agree hw decrypts portable key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, ctp, cl2, ad, adlen, &iv), CR_OK);
       tc_ok("agree hw plaintext key {keylen} len {n}", pl == n && cr_equal(out, msg, n));
-      // In place, both directions, both paths.
       var i: int64 = 0;
       while (i < n) {
         out[i] = msg[i];
@@ -533,7 +502,6 @@ fn paths_agree() {
       tc_ok("agree in place encrypt portable key {keylen} len {n} matches", cr_equal(out, cth, n + 16));
       tc_rc("agree in place decrypt portable key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, out, cl1, ad, adlen, &iv), CR_OK);
       tc_ok("agree in place decrypt portable key {keylen} len {n} matches", pl == n && cr_equal(out, msg, n));
-      // A forgery (one bit of the ciphertext or tag) fails on both paths.
       var at: int64 = (int64)(rng_next() % (uint64)(n + 16));
       cth[at] = cth[at] ^ 4;
       tc_fill(out, cap, 255);
@@ -558,8 +526,7 @@ fn paths_agree() {
   free(out);
 }
 
-// The hardware GHASH against the portable one on random state, key and data,
-// every length 0..200, in one call and split at every block boundary.
+// Hardware GHASH against the portable one, in one call and split at block boundaries.
 fn ghash_hw_vs_portable() {
   if (crx_aes_hw_available() != 1) { return; }
   var y0: uint8[16];
@@ -593,7 +560,7 @@ fn ghash_hw_vs_portable() {
     tc_ok("ghash hw split at {cut} of {len}", cr_equal(&y1[0], &y2[0], 16));
     len = len + 1;
   }
-  // Zero state and zero key, the all-ones block.
+// Zero state and key, all-ones data.
   tc_fill(&y0[0], 16, 0);
   tc_fill(&h[0], 16, 0);
   tc_fill(&data[0], 200, 255);

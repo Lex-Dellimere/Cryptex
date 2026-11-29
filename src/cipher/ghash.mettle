@@ -1,19 +1,7 @@
-// GHASH (NIST SP 800-38D section 6.4) in pure Mettle, constant time: the
-// 64-bit carry-less multiplication of BearSSL built from integer multiplies
-// with masked operands, so no table is read and no index or branch depends
-// on the data. Internal: the public entry point is cr_aes_gcm_* in gcm.mettle.
-//
-// Ported from BearSSL (ghash_ctmul64.c), Copyright (c) 2016 Thomas Pornin,
-// MIT license; see NOTICE.
+// GHASH (SP 800-38D 6.4) in constant time carry-less 64-bit multiplication, no table lookups.
+// Ported from BearSSL (ghash_ctmul64.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
 
 import "cryptex/core/util";
-
-// A 128-bit block is held as two 64-bit words. The carry-less product of two
-// words is computed with integer multiplications on operands masked to every
-// fourth bit: the carries of a column (at most 15 partial products in any
-// column that fits in 64 bits) stay inside the three masked-off positions
-// above it. The products of the bit-reversed words give the high half of the
-// 128-bit product, since reversal commutes with carry-less multiplication.
 
 /// internal: loads 8 bytes as a big-endian uint64.
 export fn crx_ld64be(p: uint8*) -> uint64 {
@@ -33,8 +21,7 @@ export fn crx_st64be(p: uint8*, v: uint64) {
   p[7] = (uint8)v;
 }
 
-// Binary multiplication of x and y with the carries masked off: the low 64
-// bits of the carry-less product.
+// Low 64 bits of the carry-less product of x and y, using integer multiplies on operands masked to every fourth bit.
 @inline fn crx_ghash_bmul64(x: uint64, y: uint64) -> uint64 {
   var x0: uint64 = x & (uint64)0x1111111111111111;
   var x1: uint64 = x & (uint64)0x2222222222222222;
@@ -55,7 +42,6 @@ export fn crx_st64be(p: uint8*, v: uint64) {
   return z0 | z1 | z2 | z3;
 }
 
-// Reverses the order of the 64 bits of x.
 @inline fn crx_ghash_rev64(v: uint64) -> uint64 {
   var x: uint64 = v;
   x = ((x & (uint64)0x5555555555555555) << 1) | ((x >> 1) & (uint64)0x5555555555555555);
@@ -66,12 +52,7 @@ export fn crx_st64be(p: uint8*, v: uint64) {
   return (x << 32) | (x >> 32);
 }
 
-/// internal: GHASH update: for each 16-byte block X of data (a final partial
-/// block is padded with zeros), y = (y xor X) * h in GF(2^128). Continuing
-/// across calls is exact when every call but the last has a length that is a
-/// multiple of 16.
-/// in: y 16 bytes, the running state (all zero to start), updated in place;
-///   h 16 bytes, the hash key; data readable for len bytes; len >= 0
+/// internal: GHASH update (SP 800-38D 6.4): y = (y xor X) * h per 16-byte block, last block zero padded; y is all zero to start.
 export fn crx_ghash_ctmul64(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   var tmp: uint8[16];
   var y1: uint64 = crx_ld64be(y);

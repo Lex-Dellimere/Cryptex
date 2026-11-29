@@ -1,7 +1,4 @@
-// BLAKE2b against libsodium-generated vectors (tests/vectors/vec_blake2b.mettle:
-// msg|key|outlen hex|expected; tests/vectors/vec_hash.mettle field 3 = unkeyed
-// BLAKE2b-512), through cr_blake2b and through the streaming crx_ core
-// fed in three uneven parts.
+// BLAKE2b checks against libsodium rows (vec_blake2b and the BLAKE2b-512 field of vec_hash).
 import "std/mem";
 import "cryptex/cryptex";
 import "cryptex/hash/blake2b";

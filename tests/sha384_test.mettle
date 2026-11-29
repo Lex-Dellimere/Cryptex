@@ -1,7 +1,4 @@
-// SHA-384, HMAC-SHA384 and HKDF-SHA384: the FIPS 180-4 "abc" example, NIST CAVP
-// SHA-384 and HMAC rows (tests/vectors/vec_cavp_sha384.mettle,
-// vec_cavp_hmac_sha384.mettle), and Wycheproof HMAC-SHA384 and HKDF-SHA384
-// (vec_wp_hmac_sha384.mettle, vec_wp_hkdf_sha384.mettle).
+// SHA-384, HMAC-SHA384 and HKDF-SHA384 against the FIPS 180-4 example, CAVP and Wycheproof rows.
 import "cryptex/cryptex";
 import "cryptex/hash/sha2";
 import "tcheck";
@@ -58,7 +55,6 @@ fn fips_abc() {
   tc_hex_eq("abc", &d.b[0], 48, want);
   s384_stream("abc streamed", abc.chars, (int64)abc.length, 1, want);
 
-  // Argument errors.
   var e: CrSha384;
   tc_rc("null out", cr_sha384(0, abc.chars, 3), CR_E_ARG);
   tc_rc("null msg", cr_sha384(&e, 0, 3), CR_E_ARG);
@@ -114,7 +110,6 @@ fn cavp_hmac_sha384() {
     tc_rc(label + " rc", cr_hmac_sha384(&full, &key[0], klen, &msg[0], mlen), CR_OK);
     tc_ok(label, tlen >= 1 && cr_equal(&full.b[0], &want[0], tlen));
 
-    // Streamed in two uneven parts.
     var h: int64 = mlen / 3;
     var st: CrHmacSha384State;
     var t2: CrHmacSha384;
@@ -125,7 +120,6 @@ fn cavp_hmac_sha384() {
     tc_ok(label + " streamed", cr_equal(&t2.b[0], &full.b[0], 48));
     tc_ok(label + " state wiped", tc_all_zero(cr_hmac_sha384_state_bytes(&st), 512));
 
-    // Verify accepts the tag and rejects a flipped bit.
     tc_ok(label + " verify", cr_hmac_sha384_verify(&full, &key[0], klen, &msg[0], mlen));
     var bit: int32 = (r * 5) % 48;
     full.b[bit] = full.b[bit] ^ (uint8)(1 << (r % 8));

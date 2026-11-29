@@ -1,48 +1,24 @@
-// NIST P-384 (secp384r1) key pairs and ECDH, in pure Mettle, constant time in
-// the secret scalar: the generic prime-curve code of BearSSL on 31-bit big
-// integers, with Jacobian points in Montgomery form, the doubling and addition
-// formulas written as straight sequences of modular operations, and a 2-bit
-// window for point multiplication. Standards: FIPS 186-5 (the curve and key
-// pairs), SEC 1 v2 (point encoding).
-//
+// NIST P-384 (secp384r1) key pairs and ECDH per FIPS 186-5 and SEC 1, constant time in the secret scalar.
 // Ported from BearSSL (ec_prime_i31.c, ec_secp384r1.c), Copyright (c) 2016
 // Thomas Pornin, MIT license; see NOTICE.
-//
-// A public key is the uncompressed point 0x04 || X || Y (97 bytes, X and Y
-// big-endian). A secret key is the scalar d, 48 bytes big-endian, with
-// 1 <= d <= n-1. The ECDH result is the X coordinate of d * Q, as 48 bytes;
-// it is not a key, so run it through a KDF (cr_hkdf_sha384) before using it.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
 import "cryptex/ecc/i31";
 
-/// Size in bytes of a P-384 public key: the uncompressed point 0x04 || X || Y.
-/// in: -
-/// returns: 97
-/// owns: nothing
-/// thread: constant
-/// example: var pk: uint8[97]; cr_p384_keypair(&pk[0], CR_P384_PUBLIC_BYTES, &sk);
+/// Size in bytes of a P-384 public key, the uncompressed point 0x04 || X || Y.
 export const CR_P384_PUBLIC_BYTES: int64 = 97;
 
-/// CrP384Secret: A P-384 secret key, the scalar d as 48 big-endian bytes with
-/// 1 <= d <= n-1 (n is the group order).
-/// in: - (zeroed when declared: `var x: CrP384Secret;`)
-/// returns: -
-/// owns: secret: wipe with cr_wipe(&sk.b[0], 48) when done
-/// thread: any thread (no shared state)
-/// example: var sk: CrP384Secret; cr_p384_keypair(&pk[0], 97, &sk);
+/// A P-384 secret key: the scalar d as 48 big-endian bytes, 1 <= d <= n-1. Wipe it with cr_wipe when done.
 export struct CrP384Secret {
   b: uint8[48];
 }
 
-// Words of one i31 register: the header and thirteen data words (the field
-// modulus has 384 bits, encoded bit length 396); sixteen leaves slack.
+// Words of one i31 register: the header and 13 data words, rounded up to 16.
 const CRX_P384_W: int32 = 16;
 
-// The field modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1 as an i31 integer.
-// -1/p mod 2^31 is 1.
+// The field modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1 as an i31 integer; -1/p mod 2^31 is 1.
 const CRX_P384_P0I: uint32 = 1;
 var g_crx_p384_p: uint32[14] = [
   0x0000018C,
@@ -71,7 +47,6 @@ var g_crx_p384_b: uint32[14] = [
   0x000008A5
 ];
 
-// The group order n.
 var g_crx_p384_n: uint8[48] = [
   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
@@ -105,17 +80,9 @@ export fn crx_p384_order(out: uint8*) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The register machine of BearSSL's ec_prime_i31.c, as plain functions over a
-// file of 13 registers (t, 16 words each). The operations are:
-//   mset(d, a)      d = a
-//   madd(d, a)      d = d + a mod p
-//   msub(d, a)      d = d - a mod p
-//   mmul(d, a, b)   d = a * b / R mod p (Montgomery); d differs from a and b
-//   minv(d, a, b)   d = 1/d mod p (a and b are scratch registers)
-//   nz(d)           1 if d is not zero, else 0
-// Registers 0 to 2 hold the first operand (x, y, z), 3 to 5 the second, 6 to
-// 12 are temporaries.
+// Register machine of BearSSL's ec_prime_i31.c over 13 registers of 16 words each (t).
+// mmul(d, a, b) is Montgomery d = a * b / R with d different from a and b; minv(d, a, b) uses a, b as scratch.
+// Registers 0 to 2 hold P1 (x, y, z), 3 to 5 hold P2, 6 to 12 are temporaries.
 
 const R_P1X: int32 = 0;
 const R_P1Y: int32 = 1;
@@ -165,41 +132,27 @@ fn crx_p384_nz(t: uint32*, d: int32) -> uint32 {
   return crx_ct_not(crx_i31_iszero(&t[d * 16]));
 }
 
-// Doubling formulas:
-//   s = 4*x*y^2
-//   m = 3*(x + z^2)*(x - z^2)
-//   x' = m^2 - 2*s
-//   y' = m*(s - x') - 8*y^4
-//   z' = 2*y*z
-// If y = 0 (order 2, which this curve does not have) or z = 0 (infinity), the
-// result is infinity (z' = 0), as it should; the code works for all points.
-// Cost: 8 multiplications.
+// s = 4*x*y^2, m = 3*(x + z^2)*(x - z^2), x' = m^2 - 2*s, y' = m*(s - x') - 8*y^4, z' = 2*y*z.
+// z' = 0 for infinity and for y = 0, so it works for all points.
 fn crx_p384_code_double(t: uint32*) {
-  // z^2 (in t1).
   crx_p384_mmul(t, R_T1, R_P1Z, R_P1Z);
-  // x - z^2 (in t2), then x + z^2 (in t1).
   crx_p384_mset(t, R_T2, R_P1X);
   crx_p384_msub(t, R_T2, R_T1);
   crx_p384_madd(t, R_T1, R_P1X);
-  // m = 3*(x + z^2)*(x - z^2) (in t1).
   crx_p384_mmul(t, R_T3, R_T1, R_T2);
   crx_p384_mset(t, R_T1, R_T3);
   crx_p384_madd(t, R_T1, R_T3);
   crx_p384_madd(t, R_T1, R_T3);
-  // s = 4*x*y^2 (in t2) and 2*y^2 (in t3).
   crx_p384_mmul(t, R_T3, R_P1Y, R_P1Y);
   crx_p384_madd(t, R_T3, R_T3);
   crx_p384_mmul(t, R_T2, R_P1X, R_T3);
   crx_p384_madd(t, R_T2, R_T2);
-  // x' = m^2 - 2*s.
   crx_p384_mmul(t, R_P1X, R_T1, R_T1);
   crx_p384_msub(t, R_P1X, R_T2);
   crx_p384_msub(t, R_P1X, R_T2);
-  // z' = 2*y*z.
   crx_p384_mmul(t, R_T4, R_P1Y, R_P1Z);
   crx_p384_mset(t, R_P1Z, R_T4);
   crx_p384_madd(t, R_P1Z, R_T4);
-  // y' = m*(s - x') - 8*y^4; 2*y^2 is already in t3.
   crx_p384_msub(t, R_T2, R_P1X);
   crx_p384_mmul(t, R_P1Y, R_T1, R_T2);
   crx_p384_mmul(t, R_T4, R_T3, R_T3);
@@ -207,125 +160,83 @@ fn crx_p384_code_double(t: uint32*) {
   crx_p384_msub(t, R_P1Y, R_T4);
 }
 
-// Addition formulas:
-//   u1 = x1 * z2^2
-//   u2 = x2 * z1^2
-//   s1 = y1 * z2^3
-//   s2 = y2 * z1^3
-//   h = u2 - u1
-//   r = s2 - s1
-//   x3 = r^2 - h^3 - 2 * u1 * h^2
-//   y3 = r * (u1 * h^2 - x3) - s1 * h^3
-//   z3 = h * z1 * z2
-// These do not handle P1 = infinity, P2 = infinity, or P1 = P2 (all give
-// z3 = 0, or a wrong point), and the other cases are right. The returned flag
-// is 0 when r = 0, which is how P1 = P2 is told from P1 + P2 = infinity by the
-// callers: the result is infinity either way, and the flag is 1 only for
-// P1 + P2 = infinity (assuming both inputs are finite).
-// Cost: 16 multiplications.
+// u1 = x1*z2^2, u2 = x2*z1^2, s1 = y1*z2^3, s2 = y2*z1^3, h = u2 - u1, r = s2 - s1,
+// x3 = r^2 - h^3 - 2*u1*h^2, y3 = r*(u1*h^2 - x3) - s1*h^3, z3 = h*z1*z2. Wrong when P1 or P2 is
+// infinity or P1 = P2. The flag is 0 when r = 0; for finite inputs it is 1 only when P1 + P2 = infinity.
 fn crx_p384_code_add(t: uint32*) -> uint32 {
   var r: uint32 = 1;
-  // u1 = x1*z2^2 (in t1) and s1 = y1*z2^3 (in t3).
   crx_p384_mmul(t, R_T3, R_P2Z, R_P2Z);
   crx_p384_mmul(t, R_T1, R_P1X, R_T3);
   crx_p384_mmul(t, R_T4, R_P2Z, R_T3);
   crx_p384_mmul(t, R_T3, R_P1Y, R_T4);
-  // u2 = x2*z1^2 (in t2) and s2 = y2*z1^3 (in t4).
   crx_p384_mmul(t, R_T4, R_P1Z, R_P1Z);
   crx_p384_mmul(t, R_T2, R_P2X, R_T4);
   crx_p384_mmul(t, R_T5, R_P1Z, R_T4);
   crx_p384_mmul(t, R_T4, R_P2Y, R_T5);
-  // h = u2 - u1 (in t2) and r = s2 - s1 (in t4).
   crx_p384_msub(t, R_T2, R_T1);
   crx_p384_msub(t, R_T4, R_T3);
-  // The flag is cleared when r = 0.
   r = r & crx_p384_nz(t, R_T4);
-  // u1*h^2 (in t6) and h^3 (in t5).
   crx_p384_mmul(t, R_T7, R_T2, R_T2);
   crx_p384_mmul(t, R_T6, R_T1, R_T7);
   crx_p384_mmul(t, R_T5, R_T7, R_T2);
-  // x3 = r^2 - h^3 - 2*u1*h^2.
   crx_p384_mmul(t, R_P1X, R_T4, R_T4);
   crx_p384_msub(t, R_P1X, R_T5);
   crx_p384_msub(t, R_P1X, R_T6);
   crx_p384_msub(t, R_P1X, R_T6);
-  // y3 = r*(u1*h^2 - x3) - s1*h^3.
   crx_p384_msub(t, R_T6, R_P1X);
   crx_p384_mmul(t, R_P1Y, R_T4, R_T6);
   crx_p384_mmul(t, R_T1, R_T5, R_T3);
   crx_p384_msub(t, R_P1Y, R_T1);
-  // z3 = h*z1*z2.
   crx_p384_mmul(t, R_T1, R_P1Z, R_P2Z);
   crx_p384_mmul(t, R_P1Z, R_T1, R_T2);
   return r;
 }
 
-// Curve check. The coordinates x and y are freshly decoded in P1 (plain, not
-// Montgomery); P2x, P2y and P2z are R^2, b*R and 1. Returns 1 when
-// y^2 != x^3 - 3x + b (the point is NOT on the curve), 0 when it is; z is set
-// to 1 in Montgomery form.
+// Curve check: x and y are freshly decoded in P1 (plain form); P2x, P2y, P2z hold R^2, b*R and 1.
+// Returns 1 when the point is NOT on the curve, else 0; z is set to 1 in Montgomery form.
 fn crx_p384_code_check(t: uint32*) -> uint32 {
   var r: uint32 = 1;
-  // x and y to Montgomery form.
   crx_p384_mmul(t, R_T1, R_P1X, R_P2X);
   crx_p384_mmul(t, R_T2, R_P1Y, R_P2X);
   crx_p384_mset(t, R_P1X, R_T1);
   crx_p384_mset(t, R_P1Y, R_T2);
-  // x^3 in t1.
   crx_p384_mmul(t, R_T2, R_P1X, R_P1X);
   crx_p384_mmul(t, R_T1, R_P1X, R_T2);
-  // Subtract 3*x from t1.
   crx_p384_msub(t, R_T1, R_P1X);
   crx_p384_msub(t, R_T1, R_P1X);
   crx_p384_msub(t, R_T1, R_P1X);
-  // Add b.
   crx_p384_madd(t, R_T1, R_P2Y);
-  // y^2 in t2.
   crx_p384_mmul(t, R_T2, R_P1Y, R_P1Y);
-  // The two sides must match.
   crx_p384_msub(t, R_T1, R_T2);
   r = r & crx_p384_nz(t, R_T1);
-  // z = 1 (Montgomery form).
   crx_p384_mmul(t, R_P1Z, R_P2X, R_P2Z);
   return r;
 }
 
-// Conversion to affine coordinates. P2z is set to 1 (plain).
+// Conversion to affine coordinates; P2z is set to 1 (plain).
 fn crx_p384_code_affine(t: uint32*) {
-  // z*R in t1.
   crx_p384_mset(t, R_T1, R_P1Z);
-  // z^3 in t2.
   crx_p384_mmul(t, R_T2, R_P1Z, R_P1Z);
   crx_p384_mmul(t, R_T3, R_P1Z, R_T2);
   crx_p384_mmul(t, R_T2, R_T3, R_P2Z);
-  // 1/z^3 in t2.
   crx_p384_minv(t, R_T2, R_T3, R_T4);
-  // y.
   crx_p384_mset(t, R_T3, R_P1Y);
   crx_p384_mmul(t, R_P1Y, R_T2, R_T3);
-  // 1/z^2 in t3.
   crx_p384_mmul(t, R_T3, R_T2, R_T1);
-  // x.
   crx_p384_mset(t, R_T2, R_P1X);
   crx_p384_mmul(t, R_P1X, R_T2, R_T3);
 }
 
-// ---------------------------------------------------------------------------
-// Points.
-
-// A point in Jacobian coordinates: three values x, y, z of 16 words each, in
-// Montgomery form; the affine coordinates are X = x / z^2 and Y = y / z^3,
-// and z = 0 for the point at infinity.
+// Jacobian point: three values x, y, z of 16 words each in Montgomery form;
+// X = x / z^2, Y = y / z^3, z = 0 for infinity.
 struct CrxP384Jac {
   c: uint32[48];
 }
 
-// Wipes a point.
 @inline fn crx_p384_wipe_pt(P: CrxP384Jac*) {
   cr_wipe((uint8*)&P->c[0], 192);
 }
 
-// Wipes a register file.
 @inline fn crx_p384_wipe_regs(t: uint32*) {
   cr_wipe((uint8*)t, 832);
 }
@@ -341,7 +252,7 @@ fn crx_p384_set_one(x: uint32*) {
   x[1] = 1;
 }
 
-// The point at infinity: z = 0 (all three coordinates zero, with headers).
+// The point at infinity: z = 0, all coordinates zero with headers.
 fn crx_p384_point_zero(P: CrxP384Jac*) {
   var i: int32 = 0;
   while (i < 48) {
@@ -388,15 +299,10 @@ fn crx_p384_add(P1: CrxP384Jac*, P2: CrxP384Jac*) -> uint32 {
   return r;
 }
 
-// Multiplies a point by an integer, given as xlen big-endian bytes, assumed
-// below the group order. The base point must not be the point at infinity.
+// Multiplies a point by x (xlen big-endian bytes, below the order); the base must not be infinity.
 fn crx_p384_mul_pt(P: CrxP384Jac*, x: uint8*, xlen: int64) {
-  // A double-and-add ladder with a 2-bit window: one addition per two
-  // doublings, the addend chosen among P, 2P, 3P in constant time. Two
-  // doublings and one addition are always done. The addition code cannot
-  // take the point at infinity as an operand, which is the start of the
-  // ladder, so the flag qz (1 while the accumulator is infinity) selects
-  // between the addend itself and the sum.
+  // 2-bit window, addend chosen in constant time. The addition code cannot take infinity,
+  // so the flag qz (1 while the accumulator is infinity) selects between the addend and the sum.
   var P2: CrxP384Jac = *P;
   crx_p384_double(&P2);
   var P3: CrxP384Jac = *P;
@@ -435,11 +341,8 @@ fn crx_p384_mul_pt(P: CrxP384Jac*, x: uint8*, xlen: int64) {
   crx_p384_wipe_pt(&U);
 }
 
-// Decodes a point (0x04 || X || Y, 97 bytes) into Jacobian coordinates; the
-// point at infinity is not supported. Returns 1 if the point is valid
-// (uncompressed form, coordinates below the modulus, on the curve), else 0;
-// the coordinates are well-formed field elements either way. The hybrid and
-// compressed forms are not accepted (RFC 5480, section 2.2 forbids the first).
+// Decodes 0x04 || X || Y (97 bytes) into Jacobian form; no point at infinity. Returns 1 if valid
+// (uncompressed, below the modulus, on the curve), else 0. Hybrid forms are forbidden by RFC 5480 section 2.2.
 fn crx_p384_decode(P: CrxP384Jac*, src: uint8*, len: int64) -> uint32 {
   crx_p384_point_zero(P);
   if (len != 97) {
@@ -449,8 +352,7 @@ fn crx_p384_decode(P: CrxP384Jac*, src: uint8*, len: int64) -> uint32 {
   r = r & crx_i31_decode_mod(&P->c[16], &src[49], 48, &g_crx_p384_p[0]);
   r = r & crx_ct_eq((uint32)src[0], 0x04);
 
-  // Convert the coordinates and check that the point is valid: P2 holds R^2,
-  // b*R and 1.
+  // T holds the point, then R^2, b*R and 1 for the validity check.
   var t: uint32[208];
   var i: int32 = 0;
   while (i < 48) {
@@ -474,8 +376,7 @@ fn crx_p384_decode(P: CrxP384Jac*, src: uint8*, len: int64) -> uint32 {
   return r & crx_ct_not(bad);
 }
 
-// Encodes a point as 0x04 || X || Y (97 bytes). The point must be valid; for
-// the point at infinity the result is all zeros after the 0x04.
+// Encodes a valid point as 0x04 || X || Y (97 bytes); infinity gives zeros after the 0x04.
 fn crx_p384_encode(dst: uint8*, P: CrxP384Jac*) {
   var t: uint32[208];
   var i: int32 = 0;
@@ -491,10 +392,8 @@ fn crx_p384_encode(dst: uint8*, P: CrxP384Jac*) {
   crx_p384_wipe_regs(&t[0]);
 }
 
-/// internal: multiplies the point g (glen = 97 bytes, 0x04 || X || Y) by the
-/// integer x (xlen big-endian bytes, below the group order), in place.
-/// Returns 1 if g was a valid point, else 0 (the output is then not
-/// meaningful). Constant time in x.
+/// internal: multiplies the 97-byte point g by x (big-endian, below the order) in place.
+/// Returns 1 if g was valid, else 0. Constant time in x.
 export fn crx_p384_mul(g: uint8*, glen: int64, x: uint8*, xlen: int64) -> uint32 {
   if (glen != 97) {
     return 0;
@@ -507,10 +406,8 @@ export fn crx_p384_mul(g: uint8*, glen: int64, x: uint8*, xlen: int64) -> uint32
   return r;
 }
 
-/// internal: multiplies the P-384 generator by the integer x (xlen
-/// big-endian bytes, nonzero and below the group order) and writes the
-/// result as the 97-byte point 0x04 || X || Y; returns 97. Constant time in
-/// x.
+/// internal: multiplies the generator by x (nonzero, below the order); writes 0x04 || X || Y and returns 97.
+/// Constant time in x.
 export fn crx_p384_mulgen(r: uint8*, x: uint8*, xlen: int64) -> int64 {
   for i in 0..97 {
     r[i] = g_crx_p384_g[i];
@@ -519,16 +416,12 @@ export fn crx_p384_mulgen(r: uint8*, x: uint8*, xlen: int64) -> int64 {
   return 97;
 }
 
-/// internal: computes x * A + y * B for the points A and B (len = 97 bytes
-/// each, 0x04 || X || Y) and the integers x, y (big-endian, nonzero and below
-/// the group order); B may be null, meaning the generator. The result
-/// replaces A. Returns 1 on success, 0 if a point is invalid or the sum is
-/// the point at infinity. Constant time in x and y.
+/// internal: x * A + y * B for 97-byte points A and B (B null means the generator); result replaces A.
+/// Returns 1 on success, 0 if a point is invalid or the sum is infinity. Constant time in x and y.
 export fn crx_p384_muladd(a: uint8*, b: uint8*, len: int64, x: uint8*, xlen: int64, y: uint8*, ylen: int64) -> uint32 {
   if (len != 97) {
     return 0;
   }
-  // Two independent point multiplications, as in BearSSL.
   var P: CrxP384Jac;
   var Q: CrxP384Jac;
   var r: uint32 = crx_p384_decode(&P, a, len);
@@ -540,9 +433,7 @@ export fn crx_p384_muladd(a: uint8*, b: uint8*, len: int64, x: uint8*, xlen: int
   crx_p384_mul_pt(&P, x, xlen);
   crx_p384_mul_pt(&Q, y, ylen);
 
-  // P + Q. The base points are finite and the multipliers are nonzero and
-  // below the order, so P and Q are finite, which leaves two cases: P = Q
-  // (the doubling formula is needed) and P + Q = infinity (an error).
+  // P and Q are finite, so either P = Q (the doubling formula is needed) or P + Q = infinity (an error).
   var t: uint32 = crx_p384_add(&P, &Q);
   crx_p384_double(&Q);
   var z: uint32 = crx_i31_iszero(&P.c[32]);
@@ -560,13 +451,8 @@ export fn crx_p384_muladd(a: uint8*, b: uint8*, len: int64, x: uint8*, xlen: int
   return r;
 }
 
-// ---------------------------------------------------------------------------
-// Key pairs and ECDH.
-
-// 1 if the 48-byte big-endian scalar d is in [1, n-1], else 0; the time does
-// not depend on d.
+// 1 if the 48-byte big-endian scalar d is in [1, n-1]; constant time in d.
 fn crx_p384_scalar_ok(d: uint8*) -> uint32 {
-  // Borrow of d - n: 1 exactly when d < n.
   var borrow: uint32 = 0;
   var any: uint32 = 0;
   var i: int32 = 47;
@@ -578,21 +464,13 @@ fn crx_p384_scalar_ok(d: uint8*) -> uint32 {
   return borrow & crx_ct_neq(any, 0);
 }
 
-/// Generates a P-384 key pair: a uniformly random secret scalar in
-/// [1, n-1] (rejection sampling on 48 random bytes) and its public key, the
-/// uncompressed point 0x04 || X || Y.
-/// in: pk, writable for pk_cap bytes, pk_cap >= 97 (CR_P384_PUBLIC_BYTES); sk
-/// returns: CR_OK; CR_E_ARG (null pointer or negative pk_cap); CR_E_SPACE if
-///   pk_cap < 97 (nothing is written); CR_E_INTERNAL if the kernel random
-///   source fails (sk is wiped)
-/// owns: sk is secret caller memory: cr_wipe(&sk.b[0], 48) when done; pk is public
-/// thread: any thread (no shared state)
-/// example: var pk: uint8[97]; var sk: CrP384Secret; cr_p384_keypair(&pk[0], 97, &sk);
+/// Generates a P-384 key pair; pk gets the 97-byte point 0x04 || X || Y.
+/// returns: CR_OK; CR_E_ARG; CR_E_SPACE if pk_cap < 97; CR_E_INTERNAL if the random source fails (sk is wiped)
+/// owns: sk is secret: cr_wipe(&sk.b[0], 48) when done
 export fn cr_p384_keypair(pk: uint8*, pk_cap: int64, sk: CrP384Secret*) -> int32 {
   if (pk == 0 || sk == 0 || pk_cap < 0) { return CR_E_ARG; }
   if (pk_cap < 97) { return CR_E_SPACE; }
-  // A random 384-bit value is outside [1, n-1] with probability about 2^-190,
-  // so the bound below is never reached with a working random source.
+  // Rejection sampling: a draw misses [1, n-1] with probability about 2^-190.
   var tries: int32 = 0;
   while (tries < 64) {
     if (cr_random_bytes(&sk->b[0], 48) != CR_OK) {
@@ -609,15 +487,8 @@ export fn cr_p384_keypair(pk: uint8*, pk_cap: int64, sk: CrP384Secret*) -> int32
   return CR_E_INTERNAL;
 }
 
-/// Computes the public key of a P-384 secret scalar: the uncompressed point
-/// 0x04 || X || Y of d * G.
-/// in: pk, writable for pk_cap bytes, pk_cap >= 97 (CR_P384_PUBLIC_BYTES); sk
-/// returns: CR_OK; CR_E_ARG (null pointer or negative pk_cap); CR_E_SPACE if
-///   pk_cap < 97 (nothing is written); CR_E_KEY if the scalar is 0 or not
-///   lower than the group order n (the first 97 bytes of pk are wiped)
-/// owns: nothing
-/// thread: any thread (no shared state)
-/// example: if (cr_p384_public_from_secret(&pk[0], 97, &sk) != CR_OK) { reject(); }
+/// Computes the public key 0x04 || X || Y (97 bytes) of the secret scalar sk.
+/// returns: CR_OK; CR_E_ARG; CR_E_SPACE if pk_cap < 97; CR_E_KEY if sk is not in [1, n-1]
 export fn cr_p384_public_from_secret(pk: uint8*, pk_cap: int64, sk: CrP384Secret*) -> int32 {
   if (pk == 0 || sk == 0 || pk_cap < 0) { return CR_E_ARG; }
   if (pk_cap < 97) { return CR_E_SPACE; }
@@ -629,22 +500,9 @@ export fn cr_p384_public_from_secret(pk: uint8*, pk_cap: int64, sk: CrP384Secret
   return CR_OK;
 }
 
-/// Computes the raw ECDH shared secret of P-384: the X coordinate of the
-/// point sk * peer, as 48 big-endian bytes. This is not a key: feed it into
-/// a KDF (cr_hkdf_sha384) with both public keys and a context string. The
-/// peer key is validated: it must be exactly 97 bytes, 0x04 || X || Y, with
-/// X and Y lower than the field prime and the point on the curve (the curve
-/// has prime order, so there are no small subgroups).
-/// in: shared, writable for shared_cap bytes, shared_cap >= 48; sk, our
-///   secret key; peer, readable for peer_len bytes
-/// returns: CR_OK; CR_E_ARG (null pointer, negative shared_cap or peer_len);
-///   CR_E_SPACE if shared_cap < 48 (nothing is written); CR_E_KEY if peer is
-///   not a valid public key (wrong length or format, coordinates out of
-///   range, not on the curve) or sk is 0 or not lower than n (the first 48
-///   bytes of shared are wiped)
-/// owns: shared is secret caller memory: cr_wipe(shared, 48) when done
-/// thread: any thread (no shared state)
-/// example: var z: uint8[48]; if (cr_p384_ecdh(&z[0], 48, &sk, &peer[0], 97) != CR_OK) { reject(); }
+/// Computes the P-384 ECDH shared secret, the 48-byte big-endian X of sk * peer; feed it to a KDF, never use it as a key.
+/// returns: CR_OK; CR_E_ARG; CR_E_SPACE if shared_cap < 48; CR_E_KEY if peer is not a valid 97-byte point or sk is not in [1, n-1] (shared is wiped)
+/// owns: shared is secret: cr_wipe(shared, 48) when done
 export fn cr_p384_ecdh(shared: uint8*, shared_cap: int64, sk: CrP384Secret*, peer: uint8*, peer_len: int64) -> int32 {
   if (shared == 0 || sk == 0 || shared_cap < 0 || peer_len < 0) { return CR_E_ARG; }
   if (peer == 0 && peer_len > 0) { return CR_E_ARG; }
@@ -661,8 +519,7 @@ export fn cr_p384_ecdh(shared: uint8*, shared_cap: int64, sk: CrP384Secret*, pee
   }
   crx_p384_mul_pt(&P, &sk->b[0], 48);
 
-  // The result cannot be the point at infinity for a valid point and a
-  // scalar in [1, n-1]; refuse it all the same.
+  // The result cannot be infinity for valid input; refuse it anyway.
   if (crx_i31_iszero(&P.c[32]) == 1) {
     crx_p384_wipe_pt(&P);
     return CR_E_KEY;

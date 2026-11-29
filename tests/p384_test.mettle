@@ -1,11 +1,5 @@
-// NIST P-384 key pairs, ECDH and ECDSA (FIPS 186-5, SEC 1 v2, RFC 6979): NIST
-// CAVP key pair, ECDH, public key validation and SigVer rows
-// (tests/vectors/vec_cavp_*_384), Wycheproof ECDH and ECDSA rows
-// (tests/vectors/vec_wp_*_384*), the RFC 6979 appendix A.2.6 signatures, sign
-// and verify round trips with random keys, two-party ECDH agreement, scalar
-// and public key edge cases, wiping, argument checks, strict DER, and the
-// internal point routines ECDSA is built on.
-//
+// P-384 key pairs, ECDH and ECDSA (FIPS 186-5, SEC 1 v2, RFC 6979) against NIST CAVP and Wycheproof rows.
+
 // Row formats, hex fields joined by '|':
 //   keypair: d | Q                      public_from_secret(d) == Q
 //   pkv:     Q | v-or-i                  ecdh(1, Q) is CR_OK for "v" and
@@ -212,7 +206,6 @@ fn rfc6979() {
     var sl2: int64 = 0;
     tc_rc(label + " exact capacity", cr_p384_ecdsa_sign(&again[0], sl, &sl2, msgs[i].chars, (int64)msgs[i].length, hashes[i], &sk), CR_OK);
     tc_ok(label + " deterministic", sl2 == sl && cr_equal(&again[0], &sig[0], sl));
-    // Another hash does not verify.
     var other: int32 = CR_HASH_SHA256;
     if (hashes[i] == CR_HASH_SHA256) { other = CR_HASH_SHA512; }
     tc_ok(label + " other hash fails", !cr_p384_ecdsa_verify(&sig[0], sl, msgs[i].chars, (int64)msgs[i].length, other, &pk[0], 97));
@@ -231,8 +224,7 @@ fn flip_bit(m: uint8*, bit: int64) {
   m[bit >> 3] = m[bit >> 3] ^ (uint8)(1 << (int32)(bit & 7));
 }
 
-// Fresh key pairs: the public key matches the secret, the secret is in range,
-// two sides agree on the ECDH secret, and nothing repeats.
+// Fresh key pairs: the public key matches the secret, and two sides agree.
 fn key_round_trips() {
   var seen: uint8[97];
   var n: uint8[48];
@@ -266,9 +258,8 @@ fn key_round_trips() {
   }
 }
 
-// Small scalars and the largest one, with every expectation derived from
-// the library: 2 * G by ECDH equals the public key of 2, (n - 1) * Q has the
-// X coordinate of Q.
+// Small scalars and the largest one: 2 * G by ECDH is the public key of 2.
+// (n minus 1) * Q has the X coordinate of Q.
 fn scalar_edges() {
   var n: uint8[48];
   crx_p384_order(&n[0]);
@@ -295,7 +286,6 @@ fn scalar_edges() {
   tc_rc("1 * Q by ecdh", cr_p384_ecdh(&z[0], 48, &sk1, &pk2[0], 97), CR_OK);
   tc_ok("1 * Q has the X of Q", cr_equal(&z[0], &pk2[1], 48));
 
-  // Scalars that are refused: 0, n, n + 1, 2^384 - 1.
   var names: string[4] = ["0", "n", "n+1", "2^384-1"];
   for i in 0..4 {
     var bad: CrP384Secret;
@@ -411,7 +401,7 @@ fn argument_errors() {
   cr_wipe(&sk.b[0], 48);
 }
 
-// n - s as a 48-byte big-endian number, for the "high s" twin of a signature.
+// n minus s as a 48-byte big-endian number, for the high-s twin of a signature.
 fn order_minus(out: uint8*, s: uint8*) {
   var n: uint8[48];
   crx_p384_order(&n[0]);
@@ -487,7 +477,6 @@ fn sign_round_trips() {
       tc_ok(l2 + " signature bit flips fail", !badsig);
       tc_ok(l2 + " still verifies", cr_p384_ecdsa_verify(&sig[0], sl, &msg[0], ml, h, &pk[0], 97));
 
-      // Another key fails.
       var sk2: CrP384Secret;
       var pk2: uint8[97];
       cr_p384_keypair(&pk2[0], 97, &sk2);
@@ -511,7 +500,6 @@ fn signature_forms() {
   cr_p384_ecdsa_sign(&sig[0], 104, &sl, &msg[0], 5, CR_HASH_SHA384, &sk);
   tc_ok("form: base signature", cr_p384_ecdsa_verify(&sig[0], sl, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
 
-  // Raw r and s of the base signature.
   var raw: uint8[112];
   for i in 0..sl { raw[i] = sig[i]; }
   var rl: int64 = crx_ecdsa_asn1_to_raw(&raw[0], sl);
@@ -520,14 +508,13 @@ fn signature_forms() {
   var s: uint8[48];
   for i in 0..48 { r[i] = raw[i]; s[i] = raw[48 + i]; }
 
-  // The high-s twin (r, n - s) is also a valid ECDSA signature.
+  // The high-s twin (r, n minus s) is also a valid ECDSA signature.
   var s2: uint8[48];
   var tw: uint8[112];
   order_minus(&s2[0], &s[0]);
   var tl: int64 = der_from_raw(&tw[0], &r[0], &s2[0]);
   tc_ok("form: twin signature verifies", cr_p384_ecdsa_verify(&tw[0], tl, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
 
-  // Trailing byte, missing byte, wrong tag, long-form length, extra zero in r.
   var t: uint8[112];
   for i in 0..sl { t[i] = sig[i]; }
   t[sl] = 0;
@@ -556,7 +543,6 @@ fn signature_forms() {
   for i in 4..sl { t[i + 1] = sig[i]; }
   tc_ok("form: padded integer fails", !cr_p384_ecdsa_verify(&t[0], sl + 1, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
 
-  // r or s equal to 0, to n, or above n.
   var zero: uint8[48];
   var one: uint8[48];
   var n: uint8[48];
@@ -586,7 +572,6 @@ fn signature_forms() {
   dl2 = der_from_raw(&d2[0], &zero[0], &zero[0]);
   tc_ok("form: r = s = 0 fails", !cr_p384_ecdsa_verify(&d2[0], dl2, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
 
-  // Empty and tiny signatures, and one far too long.
   tc_ok("form: empty fails", !cr_p384_ecdsa_verify(&sig[0], 0, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
   tc_ok("form: 7 bytes fails", !cr_p384_ecdsa_verify(&sig[0], 7, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
   tc_ok("form: 100000 bytes fails", !cr_p384_ecdsa_verify(&sig[0], 100000, &msg[0], 5, CR_HASH_SHA384, &pk[0], 97));
@@ -634,7 +619,6 @@ fn sign_argument_errors() {
   sk.b[47] = 11;
   cr_p384_public_from_secret(&pk[0], 97, &sk);
 
-  // Bad hash ids.
   var bad: int32[5] = [0, 4, -1, 100, 65537];
   for i in 0..5 {
     sl = 99;
@@ -647,7 +631,6 @@ fn sign_argument_errors() {
     tc_ok("hash id {bad[i]}: verify", !cr_p384_ecdsa_verify(&sig[0], sl, &msg[0], 1, bad[i], &pk[0], 97));
   }
 
-  // Null and negative arguments.
   tc_rc("sign null sig", cr_p384_ecdsa_sign(0, 104, &sl, &msg[0], 1, CR_HASH_SHA256, &sk), CR_E_ARG);
   tc_rc("sign null sig_len", cr_p384_ecdsa_sign(&sig[0], 104, 0, &msg[0], 1, CR_HASH_SHA256, &sk), CR_E_ARG);
   tc_rc("sign null key", cr_p384_ecdsa_sign(&sig[0], 104, &sl, &msg[0], 1, CR_HASH_SHA256, 0), CR_E_ARG);
@@ -678,10 +661,8 @@ fn sign_argument_errors() {
   cr_wipe(&sk.b[0], 48);
 }
 
-// The DER, bits2int and point routines directly.
 fn internal_routines() {
-  // DER and raw round trips for r and s with 0 to 2 leading zero bytes, and
-  // with and without the top bit set.
+  // DER and raw round trips with 0 to 2 leading zero bytes, top bit set or clear.
   var fills: uint8[4] = [(uint8)0x01, (uint8)0x7f, (uint8)0x80, (uint8)0xff];
   for a in 0..4 {
     for b in 0..4 {
@@ -735,8 +716,7 @@ fn internal_routines() {
   for i in 0..32 { if (out[16 + i] != src[i]) { padded = false; } }
   tc_ok("bits2int 32 bytes is left-padded", padded);
 
-  // The point routines. Scalars 1, 2, 3, 5, 11 and n-1, all derived from the
-  // library itself.
+  // Scalars 1, 2, 3, 5, 11 and n minus 1, with expected points from the library itself.
   var sk: CrP384Secret;
   var g: uint8[97];
   var p2: uint8[97];
@@ -759,7 +739,7 @@ fn internal_routines() {
   nm1[47] = nm1[47] - 1;
   sc[47] = 1;
 
-  // G + G takes the doubling path; G + (n-1) G is the point at infinity.
+  // G + G takes the doubling path; G + (n minus 1) G is the point at infinity.
   for i in 0..97 { a[i] = g[i]; }
   tc_ok("muladd 1*G + 1*G", crx_p384_muladd(&a[0], 0, 97, &sc[0], 48, &sc[0], 48) == 1);
   tc_ok("muladd 1*G + 1*G is 2G", cr_equal(&a[0], &p2[0], 97));
@@ -804,7 +784,6 @@ fn internal_routines() {
   cr_wipe(&sk.b[0], 48);
 }
 
-// Release time per ECDH, key pair, sign and verify, printed for the report.
 fn timing() {
   var ska: CrP384Secret;
   var skb: CrP384Secret;

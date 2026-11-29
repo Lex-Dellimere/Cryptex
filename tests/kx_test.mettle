@@ -1,5 +1,4 @@
-// X25519: RFC 7748 section 5.2 vector 1 and the section 6.1 Alice/Bob
-// exchange; crypto_kx session keys mirror each other.
+// X25519 against RFC 7748 (5.2 and 6.1), and crypto_kx session keys that mirror each other.
 import "cryptex/cryptex";
 import "tcheck";
 
@@ -35,7 +34,6 @@ fn main() -> int32 {
   tc_rc("low-order point refused", cr_x25519_shared(&out, &a_sk, &zero), CR_E_KEY);
   tc_ok("refused output wiped", tc_all_zero(&out.b[0], 32));
 
-  // Session keys.
   var cpk: CrX25519Public;
   var csk: CrX25519Secret;
   var spk: CrX25519Public;

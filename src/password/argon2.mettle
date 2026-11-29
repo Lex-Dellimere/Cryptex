@@ -1,15 +1,4 @@
-// Argon2id v1.3 (RFC 9106) in pure Mettle: internal core used by
-// cr_pwhash_* (pwhash.mettle). One lane (parallelism 1), no secret key and
-// no associated data. Not part of the public API.
-//
-// The memory matrix is mapped with the mmap system call (never the heap),
-// wiped and unmapped before the function returns. Raw system calls, not
-// std/osmem, so a self-contained AArch64 binary needs no libc.
-//
-// Argon2id picks its reference blocks from the data after the first half of
-// the first pass; that data-dependent addressing is part of the algorithm.
-// The password only reaches the matrix through BLAKE2b and the BlaMka
-// compression, which are branch-free and table-free.
+// Argon2id v1.3 (RFC 9106) core for cr_pwhash_*: one lane, no key, no associated data; memory comes from mmap and is wiped.
 
 import "cryptex/core/sys_x86_64" if x86_64;
 import "cryptex/core/sys_aarch64" if aarch64;
@@ -17,7 +6,6 @@ import "cryptex/core/status";
 import "cryptex/core/util";
 import "cryptex/hash/blake2b";
 
-// Smallest tag RFC 9106 allows, and the smallest salt.
 const CRX_A2_TAG_MIN: int64 = 4;
 const CRX_A2_SALT_MIN: int64 = 8;
 const CRX_A2_MAXLEN: int64 = 4294967295;
@@ -28,7 +16,6 @@ const CRX_A2_LO32: uint64 = 4294967295;
   return a + b + (uint64)2 * (a & CRX_A2_LO32) * (b & CRX_A2_LO32);
 }
 
-// One BlaMka G on words a, b, c, d of v.
 @inline fn a2_g(v: uint64*, a: int32, b: int32, c: int32, d: int32) {
   var va: uint64 = v[a];
   var vb: uint64 = v[b];
@@ -52,10 +39,7 @@ const CRX_A2_LO32: uint64 = 4294967295;
   v[d] = vd;
 }
 
-// The permutation P (RFC 9106 section 3.5) on 16 words laid out as eight
-// pairs: pair q is the words at base + q * stride and base + q * stride + 1.
-// Rows of the 1024-byte block: base 16 * i, stride 2. Columns: base 2 * i,
-// stride 16.
+// The permutation P (RFC 9106 section 3.5) on 16 words as eight pairs at base + q * stride. Rows: base 16 * i, stride 2. Columns: base 2 * i, stride 16.
 @inline fn a2_p(v: uint64*, base: int32, stride: int32) {
   var i0: int32 = base;
   var i2: int32 = base + stride;
@@ -75,10 +59,7 @@ const CRX_A2_LO32: uint64 = 4294967295;
   a2_g(v, i2 + 1, i4, i8 + 1, i14);
 }
 
-// The compression G (RFC 9106 section 3.5), on blocks of 128 words:
-//   R = ref ^ prev; next = (xorflag ? next : 0) ^ R ^ P(R)
-// xm is all-ones to XOR into the old next (passes after the first), else 0.
-// next may alias ref or prev.
+// The compression G (RFC 9106 section 3.5): next = (xm ? next : 0) ^ R ^ P(R) with R = ref ^ prev; xm is all-ones or 0. next may alias ref or prev.
 fn a2_fill(prev: uint64*, ref: uint64*, next: uint64*, xm: uint64) {
   var r: uint64[128];
   for i in 0..128 {
@@ -92,8 +73,7 @@ fn a2_fill(prev: uint64*, ref: uint64*, next: uint64*, xm: uint64) {
   cr_wipe((uint8*)&r[0], 1024);
 }
 
-// Next 128 addresses of the data-independent mode: counter + 1, then
-// addr = G(0, G(0, input)).
+// Next 128 addresses of the data-independent mode: counter + 1, then addr = G(0, G(0, input)).
 fn a2_next_addresses(addr: uint64*, input: uint64*, zero: uint64*) {
   input[6] = input[6] + (uint64)1;
   a2_fill(zero, input, addr, (uint64)0);
@@ -140,7 +120,6 @@ fn a2_hprime(out: uint8*, outlen: int64, inp: uint8*, inlen: int64) {
   cr_wipe(&v[0], 64);
 }
 
-// 1024 little-endian bytes into 128 words, and back.
 fn a2_load(dst: uint64*, src: uint8*) {
   for i in 0..128 {
     var o: int32 = i * 8;
@@ -170,7 +149,6 @@ fn a2_store(dst: uint8*, src: uint64*) {
   }
 }
 
-// Fills the matrix: all passes, all slices of the single lane.
 fn a2_fill_all(mem: uint64*, seg: int64, t_cost: uint32, total: uint32) {
   var lane_len: int64 = seg * 4;
   var input: uint64[128];
@@ -234,14 +212,8 @@ fn a2_fill_all(mem: uint64*, seg: int64, t_cost: uint32, total: uint32) {
   cr_wipe((uint8*)&addr[0], 1024);
 }
 
-/// internal: Argon2id v1.3 (RFC 9106), parallelism 1, no key, no associated
-/// data. Writes outlen bytes of tag. Memory is m_kib KiB rounded down to a
-/// multiple of 4, mapped with the mmap system call and wiped and unmapped before returning.
-/// in: out writable for outlen bytes; outlen >= 4; pw readable for pwlen
-///   bytes (0 allowed when pwlen == 0); salt readable for saltlen >= 8 bytes;
-///   t_cost >= 1; m_kib >= 8
-/// returns: CR_OK; CR_E_ARG for invalid arguments; CR_E_INTERNAL if the
-///   memory could not be mapped. On error out is not written
+/// internal: Argon2id v1.3 (RFC 9106), one lane, no key; writes outlen (>= 4) tag bytes using m_kib (>= 8) KiB from mmap, wiped before return.
+/// returns: CR_OK; CR_E_ARG; CR_E_INTERNAL if the memory cannot be mapped. On error out is not written.
 export fn crx_argon2id(out: uint8*, outlen: int64, pw: uint8*, pwlen: int64, salt: uint8*, saltlen: int64, t_cost: uint32, m_kib: uint32) -> int32 {
   if (out == 0 || outlen < CRX_A2_TAG_MIN || outlen > CRX_A2_MAXLEN) { return CR_E_ARG; }
   if (pwlen < 0 || (pw == 0 && pwlen > 0) || pwlen > CRX_A2_MAXLEN) { return CR_E_ARG; }
@@ -293,7 +265,6 @@ export fn crx_argon2id(out: uint8*, outlen: int64, pw: uint8*, pwlen: int64, sal
 
   a2_fill_all(mem, seg, t_cost, (uint32)blocks);
 
-  // Tag = H'(last block).
   a2_store(&tmp[0], &mem[(blocks - 1) * 128]);
   a2_hprime(out, outlen, &tmp[0], 1024);
   cr_wipe(&tmp[0], 1024);

@@ -1,7 +1,4 @@
-// The base 2^64 Poly1305 core against the portable 26-bit limb code: random
-// keys and messages of every length to 300, split updates, and the
-// worst cases for carries (all-0xff keys and messages, h close to p), and
-// the RFC 8439 Appendix A.3 edge vectors (#5 to #11) on both.
+// Poly1305 64-bit core against the portable limb code, with RFC 8439 A.3 vectors 5 to 11.
 import "cryptex/cipher/poly1305";
 import "cryptex/core/util";
 import "tcheck";

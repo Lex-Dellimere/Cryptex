@@ -1,37 +1,12 @@
-// Curve25519 and Ed25519 in pure Mettle: the arithmetic behind X25519
-// (RFC 7748) and Ed25519 (RFC 8032 section 5.1). Internal: used by kx.mettle
-// and sign.mettle.
-//
+// Curve25519 and Ed25519 arithmetic behind X25519 (RFC 7748) and Ed25519 (RFC 8032 section 5.1).
 // Ported from Monocypher 4.0.3 (src/monocypher.c, curve and scalar code),
-// Copyright (c) Loup Vaillant and contributors, BSD-2-Clause / CC0; see
-// NOTICE. The field code is the ref10 design Monocypher uses: a field element
-// is ten limbs of 25.5 bits (int32[10], radix 2^25.5) with int64 products and
-// signed carries; points are in extended coordinates (a group element is
-// int32[40]: X, Y, Z, T); the X25519 ladder is the Montgomery ladder; the
-// fixed base multiplication is Monocypher's twin signed 4-bit combs over two
-// precomputed tables; verification uses sliding windows (width 3 for the
-// public key, width 5 over a precomputed table for the base point); scalars
-// mod L use Monocypher's 32-bit word arithmetic and Barrett reduction.
-//
-// Not ported: Monocypher hashes EdDSA with BLAKE2b. This is Ed25519 as RFC
-// 8032 says, with SHA-512, so the hashing and the message flow of sign and
-// verify are cryptex's own; only the group and scalar arithmetic is
-// Monocypher's.
-//
-// Constant time: everything that touches a scalar or a key (the X25519
-// ladder, the base multiplication, the scalar arithmetic in signing, key
-// generation) is a fixed sequence of operations with masked swaps and table
-// reads; no branch, loop bound or index depends on secret data. Signature
-// verification works on public data only and is variable time (the sliding
-// windows, the point decoding and the small-order tests).
+// Copyright (c) Loup Vaillant and contributors, BSD-2-Clause / CC0; see NOTICE.
+// Hashing and the sign and verify flow use SHA-512 as RFC 8032 says, not Monocypher's BLAKE2b.
+// Code that touches a scalar or key is constant time; signature verification works on public data and is variable time.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 import "cryptex/hash/sha2";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 // sqrt(-1) mod p.
 var g_crx_c25_sqrtm1: int32[10] = [
@@ -72,9 +47,8 @@ var g_crx_c25_half_ones: uint8[32] = [
   255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 7
 ];
 
-// Encodings of the points of order dividing 8 (y coordinate, sign bit
-// ignored): 0, 1, the two order-8 y values, p-1, p and p+1 (the last two are
-// the non-canonical encodings of 0 and 1).
+// y coordinates of the points of order dividing 8 (sign bit ignored): 0, 1, the two order-8 values, p-1, p and p+1.
+// The encodings of p and p+1 are non-canonical 0 and 1.
 var g_crx_c25_small: uint8[224] = [
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -175,10 +149,6 @@ var g_crx_c25_comb_high: int32[240] = [
   -3201977, 14413268, -12058324, -16417589, -9035655, -7224648, 9258160, 1399236, 30397584, -5684634
 ];
 
-// ---------------------------------------------------------------------------
-// Byte helpers
-// ---------------------------------------------------------------------------
-
 @inline fn crx_c25_ld24(s: uint8*) -> uint32 {
   return (uint32)s[0] | ((uint32)s[1] << 8) | ((uint32)s[2] << 16);
 }
@@ -207,10 +177,6 @@ fn crx_c25_verify32(a: uint8*, b: uint8*) -> int32 {
   return ((int32)s[i >> 3] >> (i & 7)) & 1;
 }
 
-// ---------------------------------------------------------------------------
-// Arithmetic modulo 2^255 - 19
-// ---------------------------------------------------------------------------
-
 fn crx_c25_fe_0(h: int32*) {
   for i in 0..10 { h[i] = 0; }
 }
@@ -237,7 +203,6 @@ fn crx_c25_fe_sub(h: int32*, f: int32*, g: int32*) {
 }
 
 // Swaps f and g when b == 1, leaves them when b == 0 (b is 0 or 1, secret).
-// The copy loop is unrolled as in Monocypher.
 fn crx_c25_fe_cswap(f: int32*, g: int32*, b: int32) {
   var mask: int32 = (int32)0 - b;
   var x0: int32 = (f[0] ^ g[0]) & mask;  f[0] = f[0] ^ x0;  g[0] = g[0] ^ x0;
@@ -342,8 +307,7 @@ fn crx_c25_fe_mul_small(h: int32*, f: int32*, g: int32) {
 }
 
 // h = f * g. Precondition: |f0|, |f2|, |f4|, |f6|, |f8| < 1.65 * 2^26 and
-// |f1|, |f3|, |f5|, |f7|, |f9| < 1.65 * 2^25, the same for g. h may alias f
-// or g. Everything is unrolled into temporaries, as in Monocypher.
+// |f1|, |f3|, |f5|, |f7|, |f9| < 1.65 * 2^25, the same for g. h may alias f or g.
 fn crx_c25_fe_mul(h: int32*, f: int32*, g: int32*) {
   var f0: int32 = f[0];  var f1: int32 = f[1];  var f2: int32 = f[2];  var f3: int32 = f[3];  var f4: int32 = f[4];
   var f5: int32 = f[5];  var f6: int32 = f[6];  var f7: int32 = f[7];  var f8: int32 = f[8];  var f9: int32 = f[9];
@@ -448,12 +412,8 @@ fn crx_c25_fe_isequal(f: int32*, g: int32*) -> int32 {
   return 1 + isdifferent;
 }
 
-// Inverse square root. Returns 1 if x is a square (or zero), 0 otherwise.
-// After the call:
-//   isr = sqrt(1/x)        if x is a non-zero square,
-//   isr = sqrt(sqrt(-1)/x) if x is not a square,
-//   isr = 0                if x is zero.
-// The sign of the root is not defined. Constant time. isr may alias x.
+// Inverse square root: isr = sqrt(1/x) for a non-zero square x, sqrt(sqrt(-1)/x) for a non-square, 0 for zero.
+// Returns 1 if x is a square or zero. The sign of the root is undefined. Constant time; isr may alias x.
 fn crx_c25_invsqrt(isr: int32*, x: int32*) -> int32 {
   var t0: int32[10];
   var t1: int32[10];
@@ -484,9 +444,7 @@ fn crx_c25_invsqrt(isr: int32*, x: int32*) -> int32 {
   crx_c25_fe_neg(check, check);  var m1: int32 = crx_c25_fe_isequal(quartic, check);
   crx_c25_fe_neg(check, &g_crx_c25_sqrtm1[0]);  var ms: int32 = crx_c25_fe_isequal(quartic, check);
 
-  // if quartic == -1 or sqrt(-1)
-  // then  isr = x^((p-1)/4) * sqrt(-1)
-  // else  isr = x^((p-1)/4)
+  // multiply by sqrt(-1) when quartic is -1 or -sqrt(-1)
   crx_c25_fe_mul(isr, &t0[0], &g_crx_c25_sqrtm1[0]);
   crx_c25_fe_ccopy(isr, &t0[0], 1 - (m1 | ms));
 
@@ -496,8 +454,7 @@ fn crx_c25_invsqrt(isr: int32*, x: int32*) -> int32 {
   return p1 | m1 | z0;
 }
 
-// out = 1/x (0 for 0), in terms of the inverse square root: 1/x = x *
-// (invsqrt(x^2))^2. Constant time. out may alias x.
+// out = 1/x (0 for 0) as x * invsqrt(x^2)^2. Constant time; out may alias x.
 fn crx_c25_fe_invert(out: int32*, x: int32*) {
   var tmp: int32[10];
   crx_c25_fe_sq(&tmp[0], x);
@@ -507,11 +464,7 @@ fn crx_c25_fe_invert(out: int32*, x: int32*) {
   cr_wipe((uint8*)&tmp[0], 40);
 }
 
-// ---------------------------------------------------------------------------
-// X25519 (RFC 7748 section 5)
-// ---------------------------------------------------------------------------
-
-// Clamps a scalar for multiplication.
+// Clamps a scalar as RFC 7748 section 5 says.
 fn crx_c25_trim_scalar(out: uint8*, in: uint8*) {
   for i in 0..32 { out[i] = in[i]; }
   out[0] = out[0] & 248;
@@ -519,8 +472,8 @@ fn crx_c25_trim_scalar(out: uint8*, in: uint8*) {
   out[31] = out[31] | 64;
 }
 
-// q = scalar * p on the Montgomery curve (x coordinates only), by the
-// Montgomery ladder over nb_bits bits. Constant time in scalar and p.
+// q = scalar * p on the Montgomery curve (x only) by the Montgomery ladder over nb_bits bits.
+// Constant time in scalar and p.
 fn crx_c25_scalarmult(q: uint8*, scalar: uint8*, p: uint8*, nb_bits: int32) {
   var x1: int32[10];
   crx_c25_fe_frombytes(&x1[0], p);
@@ -531,7 +484,7 @@ fn crx_c25_scalarmult(q: uint8*, scalar: uint8*, p: uint8*, nb_bits: int32) {
   var z3: int32[10];
   var t0: int32[10];
   var t1: int32[10];
-  // In projective coordinates, to avoid divisions: x = X / Z.
+  // projective coordinates (x = X / Z) avoid divisions
   crx_c25_fe_1(&x2[0]);  crx_c25_fe_0(&z2[0]);
   crx_c25_fe_copy(&x3[0], &x1[0]);  crx_c25_fe_1(&z3[0]);
   var swap: int32 = 0;
@@ -544,8 +497,7 @@ fn crx_c25_scalarmult(q: uint8*, scalar: uint8*, p: uint8*, nb_bits: int32) {
     crx_c25_fe_cswap(&z2[0], &z3[0], swap);
     swap = b;
 
-    // Montgomery ladder step: replaces (P2, P3) by (P2*2, P2+P3) with
-    // differential addition
+    // ladder step: (P2, P3) = (2 * P2, P2 + P3) by differential addition
     crx_c25_fe_sub(&t0[0], &x3[0], &z3[0]);
     crx_c25_fe_sub(&t1[0], &x2[0], &z2[0]);
     crx_c25_fe_add(&x2[0], &x2[0], &z2[0]);
@@ -570,7 +522,6 @@ fn crx_c25_scalarmult(q: uint8*, scalar: uint8*, p: uint8*, nb_bits: int32) {
   crx_c25_fe_cswap(&x2[0], &x3[0], swap);
   crx_c25_fe_cswap(&z2[0], &z3[0], swap);
 
-  // normalises the coordinates: x == X / Z
   crx_c25_fe_invert(&z2[0], &z2[0]);
   crx_c25_fe_mul(&x2[0], &x2[0], &z2[0]);
   crx_c25_fe_tobytes(q, &x2[0]);
@@ -580,10 +531,7 @@ fn crx_c25_scalarmult(q: uint8*, scalar: uint8*, p: uint8*, nb_bits: int32) {
   cr_wipe((uint8*)&x3[0], 40);  cr_wipe((uint8*)&z3[0], 40);  cr_wipe((uint8*)&t1[0], 40);
 }
 
-/// internal: X25519(scalar, point): the scalar is clamped as RFC 7748
-/// says; the u-coordinate is read ignoring its top bit. 32 bytes each; out
-/// may alias neither input. Constant time in scalar and point. The result is
-/// all zero for a low-order point (the caller decides what to do).
+/// internal: X25519(scalar, point), 32 bytes each, scalar clamped; out may alias neither input. Constant time; all zero for a low-order point.
 export fn crx_x25519(out: uint8*, scalar: uint8*, point: uint8*) {
   var e: uint8[32];
   crx_c25_trim_scalar(&e[0], scalar);
@@ -591,17 +539,12 @@ export fn crx_x25519(out: uint8*, scalar: uint8*, point: uint8*) {
   cr_wipe(&e[0], 32);
 }
 
-/// internal: X25519(scalar, 9): the public key of a secret scalar. out must
-/// not alias scalar.
+/// internal: X25519(scalar, 9); out must not alias scalar.
 export fn crx_x25519_base(out: uint8*, scalar: uint8*) {
   var nine: uint8[32];
   nine[0] = 9;
   crx_x25519(out, scalar, &nine[0]);
 }
-
-// ---------------------------------------------------------------------------
-// Arithmetic modulo L
-// ---------------------------------------------------------------------------
 
 // p = a * b + p (p has 16 words, a and b 8).
 fn crx_c25_multiply(p: uint32*, a: uint32*, b: uint32*) {
@@ -628,9 +571,7 @@ fn crx_c25_is_above_l(x: uint32*) -> int32 {
   return (int32)carry;
 }
 
-// Final reduction modulo L, by conditionally removing L:
-// if x < L, then r = x; if L <= x < 2*L, then r = x - L; otherwise the result
-// is wrong. Constant time.
+// Conditionally subtracts L: r = x if x < L, x - L if L <= x < 2*L, wrong above that. Constant time.
 fn crx_c25_remove_l(r: uint32*, x: uint32*) {
   var carry: uint64 = (uint64)crx_c25_is_above_l(x);
   var mask: uint32 = (uint32)0 - (uint32)carry;
@@ -644,7 +585,6 @@ fn crx_c25_remove_l(r: uint32*, x: uint32*) {
 
 // Full reduction modulo L (Barrett reduction) of 16 words to 32 bytes.
 fn crx_c25_mod_l(reduced: uint8*, x: uint32*) {
-  // xr = x * r
   var xr: uint32[25];
   for i in 0..9 {
     var carry: uint64 = 0;
@@ -655,10 +595,7 @@ fn crx_c25_mod_l(reduced: uint8*, x: uint32*) {
     }
     xr[i + 16] = (uint32)carry;
   }
-  // xr = floor(xr / 2^512) * L
-  // Since the result is guaranteed to be below 2*L, it is enough to only
-  // compute the first 256 bits. The division is performed by saying
-  // xr[i+16]. (16 * 32 = 512)
+  // xr = floor(xr / 2^512) * L; the result is below 2*L, so only the first 256 bits are computed.
   for i in 0..8 { xr[i] = 0; }
   for i in 0..8 {
     var carry: uint64 = 0;
@@ -668,7 +605,6 @@ fn crx_c25_mod_l(reduced: uint8*, x: uint32*) {
       carry = carry >> 32;
     }
   }
-  // xr = x - xr
   var carry2: uint64 = 1;
   for i in 0..8 {
     var nx: uint32 = ~xr[i];
@@ -676,7 +612,6 @@ fn crx_c25_mod_l(reduced: uint8*, x: uint32*) {
     xr[i] = (uint32)carry2;
     carry2 = carry2 >> 32;
   }
-  // Final reduction modulo L (conditional subtraction)
   crx_c25_remove_l(&xr[0], &xr[0]);
   for i in 0..8 { crx_c25_st32(&reduced[4 * i], xr[i]); }
 
@@ -710,17 +645,11 @@ fn crx_c25_eddsa_mul_add(r: uint8*, a: uint8*, b: uint8*, c: uint8*) {
   cr_wipe((uint8*)&wb[0], 32);
 }
 
-/// internal: reduces a 64-byte little-endian integer (a SHA-512 output)
-/// modulo the group order L, in place: the 32-byte result is in h[0..32] and
-/// h[32..64] is zeroed.
+/// internal: reduces a 64-byte little-endian integer modulo L in place; the result is in h[0..32] and h[32..64] is zeroed.
 export fn crx_ed25519_reduce(h: uint8*) {
   crx_c25_eddsa_reduce(h, h);
   for i in 32..64 { h[i] = 0; }
 }
-
-// ---------------------------------------------------------------------------
-// Edwards group (extended coordinates, a = -1)
-// ---------------------------------------------------------------------------
 
 fn crx_c25_ge_zero(p: int32*) {
   crx_c25_fe_0(&p[0]);
@@ -745,18 +674,8 @@ fn crx_c25_ge_tobytes(s: uint8*, h: int32*) {
   cr_wipe((uint8*)&y[0], 40);
 }
 
-// h = -s, where s is a point encoded in 32 bytes. 0 on success, -1 if s is
-// not on the curve.
-//
-// Variable time! Inputs must not be secret: use only to check signatures.
-//
-// The encoding of s contains y and the sign of x, with
-//   x = sqrt((y^2 - 1) / (d*y^2 + 1)).
-// In extended coordinates: X = x, Y = y, Z = 1, T = x*y. With
-//   num = y^2 - 1, den = d*y^2 + 1,
-//   isr = invsqrt(num * den)  (not a square: not on the curve),
-//   x   = num * isr,
-// and x is negated if its sign is not the one asked for.
+// h = -s for a point s encoded in 32 bytes. 0 on success, -1 if s is not on the curve. Variable time: inputs must not be secret.
+// x = num * invsqrt(num * den) with num = y^2 - 1, den = d*y^2 + 1; x is negated if its sign is not the encoded one.
 fn crx_c25_ge_frombytes_neg_vartime(h: int32*, s: uint8*) -> int32 {
   crx_c25_fe_frombytes(&h[10], s);
   crx_c25_fe_1(&h[20]);
@@ -777,7 +696,6 @@ fn crx_c25_ge_frombytes_neg_vartime(h: int32*, s: uint8*) -> int32 {
   return 0;
 }
 
-// c = p in cached form.
 fn crx_c25_ge_cache(c: int32*, p: int32*) {
   crx_c25_fe_add(&c[0], &p[10], &p[0]);
   crx_c25_fe_sub(&c[10], &p[10], &p[0]);
@@ -868,14 +786,8 @@ fn crx_c25_ge_double(s: int32*, p: int32*, q: int32*) {
   crx_c25_fe_mul(&s[30], &q[0], &q[30]);
 }
 
-// ---------------------------------------------------------------------------
-// Fixed base multiplication (constant time)
-// ---------------------------------------------------------------------------
-
-// p += one entry of a comb table, picked by four bits of the scalar (bits i,
-// i+32, i+64 and i+96): the table is read in full and the entry kept with
-// masks. tmp_c is a precomp (int32[30]) that holds Yp = 1, Ym = 1, T2 = 0 on
-// the first call; tmp_a and tmp_b are field element scratch.
+// p += one comb table entry picked by bits i, i+32, i+64 and i+96 of the scalar; the whole table is read, masked.
+// tmp_c is a precomp (int32[30]) holding Yp = 1, Ym = 1, T2 = 0 on the first call; tmp_a and tmp_b are scratch.
 fn crx_c25_lookup_add(p: int32*, tmp_c: int32*, tmp_a: int32*, tmp_b: int32*, comb: int32*, scalar: uint8*, i: int32) {
   var teeth: int32 = crx_c25_scalar_bit(scalar, i) + (crx_c25_scalar_bit(scalar, i + 32) << 1) + (crx_c25_scalar_bit(scalar, i + 64) << 2) + (crx_c25_scalar_bit(scalar, i + 96) << 3);
   var high: int32 = teeth >> 3;
@@ -894,14 +806,12 @@ fn crx_c25_lookup_add(p: int32*, tmp_c: int32*, tmp_a: int32*, tmp_b: int32*, co
 
 // p = [scalar]B, where B is the base point. Constant time in scalar.
 fn crx_c25_ge_scalarmult_base(p: int32*, scalar: uint8*) {
-  // twin 4-bit signed combs, from Mike Hamburg's Fast and compact
-  // elliptic-curve cryptography (2012)
+  // twin 4-bit signed combs after Hamburg, Fast and compact elliptic-curve cryptography (2012)
 
   // All bits set form: 1 means 1, 0 means -1
   var s_scalar: uint8[32];
   crx_c25_eddsa_mul_add(&s_scalar[0], scalar, &g_crx_c25_half_mod_l[0], &g_crx_c25_half_ones[0]);
 
-  // Double and add ladder
   var tmp_a: int32[10];
   var tmp_b: int32[10];
   var tmp_c: int32[30];
@@ -914,7 +824,6 @@ fn crx_c25_ge_scalarmult_base(p: int32*, scalar: uint8*) {
   crx_c25_ge_zero(p);
   crx_c25_lookup_add(p, &tmp_c[0], &tmp_a[0], &tmp_b[0], &g_crx_c25_comb_low[0], &s_scalar[0], 31);
   crx_c25_lookup_add(p, &tmp_c[0], &tmp_a[0], &tmp_b[0], &g_crx_c25_comb_high[0], &s_scalar[0], 31 + 128);
-  // Regular double & add for the rest
   var i: int32 = 30;
   while (i >= 0) {
     crx_c25_ge_double(p, p, &tmp_d[0]);
@@ -940,12 +849,7 @@ fn crx_c25_eddsa_scalarbase(point: uint8*, scalar: uint8*) {
   cr_wipe((uint8*)&pp[0], 160);
 }
 
-// ---------------------------------------------------------------------------
-// Verification: public data, variable time allowed
-// ---------------------------------------------------------------------------
-
-// Incremental sliding windows (left to right), based on Roberto Maria Avanzi
-// [2005].
+// Incremental left to right sliding windows, based on Roberto Maria Avanzi [2005].
 struct CrxC25Slide {
   next_index: int32;
   next_digit: int32;
@@ -953,10 +857,7 @@ struct CrxC25Slide {
 }
 
 fn crx_c25_slide_init(ctx: CrxC25Slide*, scalar: uint8*) {
-  // scalar is guaranteed to be below L, either because it was checked (s) or
-  // because it was reduced modulo L (h). L is under 2^253, so bits 253 to 255
-  // are zero. L is very close to 2^252, so bit 252 is almost always zero, but
-  // it is still checked.
+  // scalar is below L (s was checked, h was reduced), so bits 253 to 255 are zero; bit 252 is still checked.
   var i: int32 = 252;
   while (i > 0 && crx_c25_scalar_bit(scalar, i) == 0) {
     i = i - 1;
@@ -971,7 +872,6 @@ fn crx_c25_slide_step(ctx: CrxC25Slide*, width: int32, i: int32, scalar: uint8*)
     if (crx_c25_scalar_bit(scalar, i) == crx_c25_scalar_bit(scalar, i - 1)) {
       ctx->next_check = ctx->next_check - 1;
     } else {
-      // compute digit of next window
       var w: int32 = width;
       if (i + 1 < w) { w = i + 1; }
       var v: int32 = 0 - (crx_c25_scalar_bit(scalar, i) << (w - 1));
@@ -993,16 +893,12 @@ fn crx_c25_slide_step(ctx: CrxC25Slide*, width: int32, i: int32, scalar: uint8*)
   return 0;
 }
 
-// Checks the Ed25519 equation: returns 0 if the encoding of [s]B - [h]A is
-// equal to signature[0..32], where s = signature[32..64] and A = public_key,
-// and -1 if not. Returns -1 too when S >= L (this prevents malleability) or
-// when A does not decode to a point. h is the hash H(R || A || M) reduced
-// modulo L. Variable time.
+// Checks the Ed25519 equation: 0 if the encoding of [s]B - [h]A equals sig[0..32] (s = sig[32..64], A = public_key), else -1.
+// Also -1 when S >= L (malleability) or A does not decode. h = H(R || A || M) mod L. Variable time.
 fn crx_c25_check_equation(sig: uint8*, public_key: uint8*, h: uint8*) -> int32 {
   var minus_a: int32[40];
   var s: uint8* = &sig[32];
 
-  // Check that 0 <= S < L, and that A is on the curve.
   var s32: uint32[8];
   for i in 0..8 { s32[i] = crx_c25_ld32(&s[4 * i]); }
   if (crx_c25_is_above_l(&s32[0]) != 0) { return -1; }
@@ -1019,8 +915,7 @@ fn crx_c25_check_equation(sig: uint8*, public_key: uint8*, h: uint8*) -> int32 {
     crx_c25_ge_cache(&lut_a[40], &tmp[0]);
   }
 
-  // sum = [s]B - [h]A
-  // Merged double and add ladder, fused with sliding windows
+  // sum = [s]B - [h]A by a merged double and add ladder fused with the sliding windows
   var h_slide: CrxC25Slide;
   var s_slide: CrxC25Slide;
   crx_c25_slide_init(&h_slide, h);
@@ -1070,11 +965,7 @@ fn crx_c25_y_canonical(s: uint8*) -> bool {
   return s[0] < 237;
 }
 
-// ---------------------------------------------------------------------------
-// Ed25519 (RFC 8032 section 5.1)
-// ---------------------------------------------------------------------------
-
-// SHA-512 of seed -> h; a = clamp(h[0..32]) in place.
+// h = SHA-512(seed); h[0..32] is then clamped in place.
 fn crx_c25_expand(h: uint8*, seed: uint8*) {
   var st: CrxSha512;
   crx_sha512_init(&st);
@@ -1083,8 +974,7 @@ fn crx_c25_expand(h: uint8*, seed: uint8*) {
   crx_c25_trim_scalar(h, h);
 }
 
-/// internal: Ed25519 key pair of a 32-byte seed: pk is the 32-byte public
-/// key, sk the 64 bytes seed || pk.
+/// internal: Ed25519 key pair of a 32-byte seed: pk is 32 bytes, sk is seed || pk (64 bytes).
 export fn crx_ed25519_seed_keypair(pk: uint8*, sk: uint8*, seed: uint8*) {
   var h: uint8[64];
   var pkb: uint8[32];
@@ -1098,9 +988,7 @@ export fn crx_ed25519_seed_keypair(pk: uint8*, sk: uint8*, seed: uint8*) {
   cr_wipe(&h[0], 64);
 }
 
-/// internal: detached Ed25519 signature of msg (n >= 0 bytes; msg may be any
-/// valid pointer when n == 0) under the 64-byte secret key seed || pk.
-/// Writes 64 bytes to sig. Constant time in the key.
+/// internal: detached Ed25519 signature of msg (n >= 0) under the 64-byte key seed || pk; writes 64 bytes to sig. Constant time in the key.
 export fn crx_ed25519_sign(sig: uint8*, msg: uint8*, n: int64, sk: uint8*) {
   var h: uint8[64];
   var r: uint8[64];
@@ -1129,10 +1017,7 @@ export fn crx_ed25519_sign(sig: uint8*, msg: uint8*, n: int64, sk: uint8*) {
   cr_wipe(&k[0], 64);
 }
 
-/// internal: verifies a detached Ed25519 signature. False when S >= L, when
-/// pk does not decode, is not canonical or has small order, when R has small
-/// order, or when [S]B != R + [k]A (encodings compared). Variable time:
-/// everything it reads is public.
+/// internal: verifies a detached Ed25519 signature. False for S >= L, an undecodable, non-canonical or small-order pk, or small-order R. Variable time.
 export fn crx_ed25519_verify(sig: uint8*, msg: uint8*, n: int64, pk: uint8*) -> bool {
   if (crx_c25_small_order(&sig[0])) { return false; }
   if (!crx_c25_y_canonical(pk)) { return false; }

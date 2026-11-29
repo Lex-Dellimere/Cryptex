@@ -1,9 +1,4 @@
-// Streaming SHA-256, SHA-512 and BLAKE2b through the public API
-// (cr_<hash>_init/_update/_final), against the libsodium-generated vectors:
-// tests/vectors/vec_hash.mettle (msg|sha256|sha512|blake2b-512) and
-// tests/vectors/vec_blake2b.mettle (msg|key|outlen hex|expected). Every message is
-// fed in pieces of 1, 7, 64 and 1000 bytes and as one piece; the state must
-// be all zero after _final; argument errors are checked at the end.
+// Streaming SHA-256, SHA-512 and BLAKE2b checks against the libsodium vectors in vec_hash and vec_blake2b.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_hash";
@@ -98,7 +93,6 @@ fn errors() {
   tc_fill(&m[0], 8, 7);
   tc_fill(&key[0], 64, 9);
 
-  // SHA-256
   var s2: CrSha256State;
   var d2: CrSha256;
   tc_rc("sha256 init null", cr_sha256_init(0), CR_E_ARG);
@@ -113,7 +107,6 @@ fn errors() {
   tc_ok("sha256 null out: state wiped", tc_all_zero((uint8*)&s2, (int64)sizeof(CrSha256State)));
   tc_ok("sha256 null out: out untouched", tc_all_zero(&d2.b[0], 32));
 
-  // SHA-512
   var s5: CrSha512State;
   var d5: CrSha512;
   tc_rc("sha512 init null", cr_sha512_init(0), CR_E_ARG);
@@ -127,7 +120,6 @@ fn errors() {
   tc_ok("sha512 null out: state wiped", tc_all_zero((uint8*)&s5, (int64)sizeof(CrSha512State)));
   tc_ok("sha512 null out: out untouched", tc_all_zero(&d5.b[0], 64));
 
-  // BLAKE2b
   var sb: CrBlake2bState;
   var db: uint8[64];
   tc_rc("blake2b init null st", cr_blake2b_init(0, 32, 0, 0), CR_E_ARG);

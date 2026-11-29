@@ -1,7 +1,4 @@
-// AArch64 stand-in for chacha_hw_x86_64.mettle: there is no SIMD ChaCha20
-// path on this target yet, so crx_chacha_hw_level says 0 and chacha.mettle
-// never calls the other functions. They exist so the same code compiles
-// everywhere.
+// AArch64 stand-ins for the x86-64 SIMD ChaCha20 path; crx_chacha_hw_level says 0.
 
 /// internal: 0, always: no SIMD ChaCha20 on this target yet.
 export fn crx_chacha_hw_level() -> uint32 {

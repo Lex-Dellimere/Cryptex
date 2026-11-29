@@ -1,5 +1,4 @@
-// randombytes sanity (not a statistical test), constant-time compare, wipe,
-// status names.
+// randombytes, constant-time compare, wipe and status names: sanity checks, not a statistical test.
 import "cryptex/cryptex";
 import "tcheck";
 
@@ -49,7 +48,6 @@ fn main() -> int32 {
   tc_rc("wipe key", cr_wipe(&k.b[0], 32), CR_OK);
   tc_ok("key wiped", tc_all_zero(&k.b[0], 32));
 
-  // cr_is_zero
   var z64: uint8[64];
   tc_fill(&z64[0], 64, 0);
   tc_ok("is_zero all zero", cr_is_zero(&z64[0], 64));

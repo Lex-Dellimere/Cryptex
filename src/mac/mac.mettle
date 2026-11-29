@@ -1,23 +1,12 @@
-// HMAC-SHA256, HMAC-SHA384 and HMAC-SHA512 (RFC 2104, FIPS 198-1) with keys
-// of any length, in pure Mettle on top of sha2. The state keeps two running hashes
-// (inner, outer) that were primed with the key pads, so no key copy stays
-// around. Verification is constant time (cr_equal).
+// HMAC-SHA256, HMAC-SHA384 and HMAC-SHA512 (RFC 2104, FIPS 198-1); verification is constant time.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
 import "cryptex/hash/sha2";
 
-/// CrHmacSha256State: an incremental HMAC-SHA256 computation. Use one state
-/// per computation (held in caller
-/// memory; 256 bytes reserved, the inner and outer hash contexts use
-/// 224).
-/// in: - (initialize with cr_hmac_sha256_init before use)
-/// returns: -
-/// owns: secret (it holds key-derived hash contexts): cr_hmac_sha256_final wipes it;
-///   if you abandon a computation, call cr_wipe(cr_hmac_sha256_state_bytes(&st), 256)
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha256State; cr_hmac_sha256_init(&st, k, klen);
+/// CrHmacSha256State: incremental HMAC-SHA256 state in caller memory (256 bytes); use one per computation.
+/// Secret (it holds key-derived hash contexts); cr_hmac_sha256_final wipes it, or abandon it with cr_wipe(cr_hmac_sha256_state_bytes(&st), 256).
 export struct CrHmacSha256State {
   st: uint64[32];
 }
@@ -29,31 +18,18 @@ struct CrxHmac256 {
 }
 
 /// Gives the address of a state's storage, for cr_wipe.
-/// in: st
-/// returns: a pointer to its 256 bytes (0 if st is 0)
-/// owns: the pointer borrows st; it is caller memory
-/// thread: any thread (no shared state)
-/// example: cr_wipe(cr_hmac_sha256_state_bytes(&st), 256);
+/// returns: a pointer to its 256 bytes, or 0 if st is 0
 export fn cr_hmac_sha256_state_bytes(st: CrHmacSha256State*) -> uint8* {
   if (st == 0) { return 0; }
   return (uint8*)&st->st[0];
 }
 
-/// Starts an HMAC-SHA256 computation (RFC 2104 / FIPS 198-1) with a key of
-/// any length (longer than the block size it is hashed, as RFC 2104 says).
-/// in: st; key readable for keylen bytes, keylen >= 0 (32+ random bytes
-///   recommended; key may be 0 only when keylen == 0)
-/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0,
-///   keylen < 0)
-/// owns: st stays the caller's; the key is absorbed into st's hash contexts,
-///   so the caller may wipe its key right away
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha256State; cr_hmac_sha256_init(&st, &k[0], 32);
+/// Starts an HMAC-SHA256 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 export fn cr_hmac_sha256_init(st: CrHmacSha256State*, key: uint8*, keylen: int64) -> int32 {
   if (st == 0 || keylen < 0 || (key == 0 && keylen > 0)) { return CR_E_ARG; }
   cr_wipe(cr_hmac_sha256_state_bytes(st), 256);
   var m: CrxHmac256* = (CrxHmac256*)&st->st[0];
-  // The key, zero-padded to the block size (hashed first when longer).
   var kb: uint8[64];
   if (keylen > 64) {
     var kh: CrxSha256;
@@ -84,11 +60,7 @@ export fn cr_hmac_sha256_init(st: CrHmacSha256State*, key: uint8*, keylen: int64
 }
 
 /// Feeds n more message bytes into an HMAC-SHA256 computation.
-/// in: st from cr_hmac_sha256_init; msg readable for n bytes; n >= 0
 /// returns: CR_OK; CR_E_ARG (null st, null msg with n > 0, n < 0)
-/// owns: nothing new
-/// thread: any thread (no shared state)
-/// example: cr_hmac_sha256_update(&st, part.chars, (int64)part.length);
 export fn cr_hmac_sha256_update(st: CrHmacSha256State*, msg: uint8*, n: int64) -> int32 {
   if (st == 0 || n < 0 || (msg == 0 && n > 0)) { return CR_E_ARG; }
   if (n == 0) { return CR_OK; }
@@ -98,11 +70,7 @@ export fn cr_hmac_sha256_update(st: CrHmacSha256State*, msg: uint8*, n: int64) -
 }
 
 /// Finishes an HMAC-SHA256 computation, writes the tag and wipes the state.
-/// in: st from cr_hmac_sha256_init; out
 /// returns: CR_OK; CR_E_ARG (null st or out)
-/// owns: st is wiped (start again with cr_hmac_sha256_init to reuse it)
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha256; cr_hmac_sha256_final(&st, &t);
 export fn cr_hmac_sha256_final(st: CrHmacSha256State*, out: CrHmacSha256*) -> int32 {
   if (st == 0 || out == 0) { return CR_E_ARG; }
   var m: CrxHmac256* = (CrxHmac256*)&st->st[0];
@@ -115,13 +83,8 @@ export fn cr_hmac_sha256_final(st: CrHmacSha256State*, out: CrHmacSha256*) -> in
   return CR_OK;
 }
 
-/// Computes HMAC-SHA256(key, msg) in one call (init + update + final), for a
-/// key of any length.
-/// in: out; key/keylen as cr_hmac_sha256_init; msg/n as cr_hmac_sha256_update
-/// returns: CR_OK; CR_E_ARG. On error out is left zeroed
-/// owns: nothing; the temporary state is wiped
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha256; cr_hmac_sha256(&t, &k[0], 32, m.chars, (int64)m.length);
+/// Computes HMAC-SHA256(key, msg) in one call, for a key of any length.
+/// returns: CR_OK; CR_E_ARG (out is left zeroed)
 export fn cr_hmac_sha256(out: CrHmacSha256*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   cr_wipe(&out->b[0], 32);
@@ -139,14 +102,8 @@ export fn cr_hmac_sha256(out: CrHmacSha256*, key: uint8*, keylen: int64, msg: ui
   return cr_hmac_sha256_final(&st, out);
 }
 
-/// Checks an HMAC-SHA256 tag in constant time: recomputes the tag and compares
-/// with cr_equal.
-/// in: tag, the received tag; key/keylen and msg/n as cr_hmac_sha256
-/// returns: true only if the tag is valid; false for a wrong tag and for
-///   every error (fails closed)
-/// owns: nothing; the recomputed tag is wiped
-/// thread: any thread (no shared state)
-/// example: if (!cr_hmac_sha256_verify(&t, &k[0], 32, m.chars, (int64)m.length)) { reject(); }
+/// Checks an HMAC-SHA256 tag in constant time: recomputes the tag and compares with cr_equal.
+/// returns: true only if the tag is valid; false for a wrong tag and for every error
 export fn cr_hmac_sha256_verify(tag: CrHmacSha256*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool {
   if (tag == 0) { return false; }
   var want: CrHmacSha256;
@@ -156,16 +113,8 @@ export fn cr_hmac_sha256_verify(tag: CrHmacSha256*, key: uint8*, keylen: int64, 
   return ok;
 }
 
-/// CrHmacSha384State: an incremental HMAC-SHA384 computation. Use one state
-/// per computation (held in caller
-/// memory; 512 bytes reserved, the inner and outer hash contexts use
-/// 416).
-/// in: - (initialize with cr_hmac_sha384_init before use)
-/// returns: -
-/// owns: secret (it holds key-derived hash contexts): cr_hmac_sha384_final wipes it;
-///   if you abandon a computation, call cr_wipe(cr_hmac_sha384_state_bytes(&st), 512)
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha384State; cr_hmac_sha384_init(&st, k, klen);
+/// CrHmacSha384State: incremental HMAC-SHA384 state in caller memory (512 bytes); use one per computation.
+/// Secret (it holds key-derived hash contexts); cr_hmac_sha384_final wipes it, or abandon it with cr_wipe(cr_hmac_sha384_state_bytes(&st), 512).
 export struct CrHmacSha384State {
   st: uint64[64];
 }
@@ -177,31 +126,18 @@ struct CrxHmac384 {
 }
 
 /// Gives the address of a state's storage, for cr_wipe.
-/// in: st
-/// returns: a pointer to its 512 bytes (0 if st is 0)
-/// owns: the pointer borrows st; it is caller memory
-/// thread: any thread (no shared state)
-/// example: cr_wipe(cr_hmac_sha384_state_bytes(&st), 512);
+/// returns: a pointer to its 512 bytes, or 0 if st is 0
 export fn cr_hmac_sha384_state_bytes(st: CrHmacSha384State*) -> uint8* {
   if (st == 0) { return 0; }
   return (uint8*)&st->st[0];
 }
 
-/// Starts an HMAC-SHA384 computation (RFC 2104 / FIPS 198-1) with a key of
-/// any length (longer than the block size it is hashed, as RFC 2104 says).
-/// in: st; key readable for keylen bytes, keylen >= 0 (32+ random bytes
-///   recommended; key may be 0 only when keylen == 0)
-/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0,
-///   keylen < 0)
-/// owns: st stays the caller's; the key is absorbed into st's hash contexts,
-///   so the caller may wipe its key right away
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha384State; cr_hmac_sha384_init(&st, &k[0], 32);
+/// Starts an HMAC-SHA384 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 export fn cr_hmac_sha384_init(st: CrHmacSha384State*, key: uint8*, keylen: int64) -> int32 {
   if (st == 0 || keylen < 0 || (key == 0 && keylen > 0)) { return CR_E_ARG; }
   cr_wipe(cr_hmac_sha384_state_bytes(st), 512);
   var m: CrxHmac384* = (CrxHmac384*)&st->st[0];
-  // The key, zero-padded to the block size (hashed first when longer).
   var kb: uint8[128];
   if (keylen > 128) {
     var kh: CrxSha384;
@@ -232,11 +168,7 @@ export fn cr_hmac_sha384_init(st: CrHmacSha384State*, key: uint8*, keylen: int64
 }
 
 /// Feeds n more message bytes into an HMAC-SHA384 computation.
-/// in: st from cr_hmac_sha384_init; msg readable for n bytes; n >= 0
 /// returns: CR_OK; CR_E_ARG (null st, null msg with n > 0, n < 0)
-/// owns: nothing new
-/// thread: any thread (no shared state)
-/// example: cr_hmac_sha384_update(&st, part.chars, (int64)part.length);
 export fn cr_hmac_sha384_update(st: CrHmacSha384State*, msg: uint8*, n: int64) -> int32 {
   if (st == 0 || n < 0 || (msg == 0 && n > 0)) { return CR_E_ARG; }
   if (n == 0) { return CR_OK; }
@@ -246,11 +178,7 @@ export fn cr_hmac_sha384_update(st: CrHmacSha384State*, msg: uint8*, n: int64) -
 }
 
 /// Finishes an HMAC-SHA384 computation, writes the tag and wipes the state.
-/// in: st from cr_hmac_sha384_init; out
 /// returns: CR_OK; CR_E_ARG (null st or out)
-/// owns: st is wiped (start again with cr_hmac_sha384_init to reuse it)
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha384; cr_hmac_sha384_final(&st, &t);
 export fn cr_hmac_sha384_final(st: CrHmacSha384State*, out: CrHmacSha384*) -> int32 {
   if (st == 0 || out == 0) { return CR_E_ARG; }
   var m: CrxHmac384* = (CrxHmac384*)&st->st[0];
@@ -263,13 +191,8 @@ export fn cr_hmac_sha384_final(st: CrHmacSha384State*, out: CrHmacSha384*) -> in
   return CR_OK;
 }
 
-/// Computes HMAC-SHA384(key, msg) in one call (init + update + final), for a
-/// key of any length.
-/// in: out; key/keylen as cr_hmac_sha384_init; msg/n as cr_hmac_sha384_update
-/// returns: CR_OK; CR_E_ARG. On error out is left zeroed
-/// owns: nothing; the temporary state is wiped
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha384; cr_hmac_sha384(&t, &k[0], 32, m.chars, (int64)m.length);
+/// Computes HMAC-SHA384(key, msg) in one call, for a key of any length.
+/// returns: CR_OK; CR_E_ARG (out is left zeroed)
 export fn cr_hmac_sha384(out: CrHmacSha384*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   cr_wipe(&out->b[0], 48);
@@ -287,14 +210,8 @@ export fn cr_hmac_sha384(out: CrHmacSha384*, key: uint8*, keylen: int64, msg: ui
   return cr_hmac_sha384_final(&st, out);
 }
 
-/// Checks an HMAC-SHA384 tag in constant time: recomputes the tag and compares
-/// with cr_equal.
-/// in: tag, the received tag; key/keylen and msg/n as cr_hmac_sha384
-/// returns: true only if the tag is valid; false for a wrong tag and for
-///   every error (fails closed)
-/// owns: nothing; the recomputed tag is wiped
-/// thread: any thread (no shared state)
-/// example: if (!cr_hmac_sha384_verify(&t, &k[0], 32, m.chars, (int64)m.length)) { reject(); }
+/// Checks an HMAC-SHA384 tag in constant time: recomputes the tag and compares with cr_equal.
+/// returns: true only if the tag is valid; false for a wrong tag and for every error
 export fn cr_hmac_sha384_verify(tag: CrHmacSha384*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool {
   if (tag == 0) { return false; }
   var want: CrHmacSha384;
@@ -304,16 +221,8 @@ export fn cr_hmac_sha384_verify(tag: CrHmacSha384*, key: uint8*, keylen: int64, 
   return ok;
 }
 
-/// CrHmacSha512State: an incremental HMAC-SHA512 computation. Use one state
-/// per computation (held in caller
-/// memory; 512 bytes reserved, the inner and outer hash contexts use
-/// 416).
-/// in: - (initialize with cr_hmac_sha512_init before use)
-/// returns: -
-/// owns: secret (it holds key-derived hash contexts): cr_hmac_sha512_final wipes it;
-///   if you abandon a computation, call cr_wipe(cr_hmac_sha512_state_bytes(&st), 512)
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha512State; cr_hmac_sha512_init(&st, k, klen);
+/// CrHmacSha512State: incremental HMAC-SHA512 state in caller memory (512 bytes); use one per computation.
+/// Secret (it holds key-derived hash contexts); cr_hmac_sha512_final wipes it, or abandon it with cr_wipe(cr_hmac_sha512_state_bytes(&st), 512).
 export struct CrHmacSha512State {
   st: uint64[64];
 }
@@ -325,31 +234,18 @@ struct CrxHmac512 {
 }
 
 /// Gives the address of a state's storage, for cr_wipe.
-/// in: st
-/// returns: a pointer to its 512 bytes (0 if st is 0)
-/// owns: the pointer borrows st; it is caller memory
-/// thread: any thread (no shared state)
-/// example: cr_wipe(cr_hmac_sha512_state_bytes(&st), 512);
+/// returns: a pointer to its 512 bytes, or 0 if st is 0
 export fn cr_hmac_sha512_state_bytes(st: CrHmacSha512State*) -> uint8* {
   if (st == 0) { return 0; }
   return (uint8*)&st->st[0];
 }
 
-/// Starts an HMAC-SHA512 computation (RFC 2104 / FIPS 198-1) with a key of
-/// any length (longer than the block size it is hashed, as RFC 2104 says).
-/// in: st; key readable for keylen bytes, keylen >= 0 (32+ random bytes
-///   recommended; key may be 0 only when keylen == 0)
-/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0,
-///   keylen < 0)
-/// owns: st stays the caller's; the key is absorbed into st's hash contexts,
-///   so the caller may wipe its key right away
-/// thread: any thread (no shared state)
-/// example: var st: CrHmacSha512State; cr_hmac_sha512_init(&st, &k[0], 32);
+/// Starts an HMAC-SHA512 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+/// returns: CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 export fn cr_hmac_sha512_init(st: CrHmacSha512State*, key: uint8*, keylen: int64) -> int32 {
   if (st == 0 || keylen < 0 || (key == 0 && keylen > 0)) { return CR_E_ARG; }
   cr_wipe(cr_hmac_sha512_state_bytes(st), 512);
   var m: CrxHmac512* = (CrxHmac512*)&st->st[0];
-  // The key, zero-padded to the block size (hashed first when longer).
   var kb: uint8[128];
   if (keylen > 128) {
     var kh: CrxSha512;
@@ -380,11 +276,7 @@ export fn cr_hmac_sha512_init(st: CrHmacSha512State*, key: uint8*, keylen: int64
 }
 
 /// Feeds n more message bytes into an HMAC-SHA512 computation.
-/// in: st from cr_hmac_sha512_init; msg readable for n bytes; n >= 0
 /// returns: CR_OK; CR_E_ARG (null st, null msg with n > 0, n < 0)
-/// owns: nothing new
-/// thread: any thread (no shared state)
-/// example: cr_hmac_sha512_update(&st, part.chars, (int64)part.length);
 export fn cr_hmac_sha512_update(st: CrHmacSha512State*, msg: uint8*, n: int64) -> int32 {
   if (st == 0 || n < 0 || (msg == 0 && n > 0)) { return CR_E_ARG; }
   if (n == 0) { return CR_OK; }
@@ -394,11 +286,7 @@ export fn cr_hmac_sha512_update(st: CrHmacSha512State*, msg: uint8*, n: int64) -
 }
 
 /// Finishes an HMAC-SHA512 computation, writes the tag and wipes the state.
-/// in: st from cr_hmac_sha512_init; out
 /// returns: CR_OK; CR_E_ARG (null st or out)
-/// owns: st is wiped (start again with cr_hmac_sha512_init to reuse it)
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha512; cr_hmac_sha512_final(&st, &t);
 export fn cr_hmac_sha512_final(st: CrHmacSha512State*, out: CrHmacSha512*) -> int32 {
   if (st == 0 || out == 0) { return CR_E_ARG; }
   var m: CrxHmac512* = (CrxHmac512*)&st->st[0];
@@ -411,13 +299,8 @@ export fn cr_hmac_sha512_final(st: CrHmacSha512State*, out: CrHmacSha512*) -> in
   return CR_OK;
 }
 
-/// Computes HMAC-SHA512(key, msg) in one call (init + update + final), for a
-/// key of any length.
-/// in: out; key/keylen as cr_hmac_sha512_init; msg/n as cr_hmac_sha512_update
-/// returns: CR_OK; CR_E_ARG. On error out is left zeroed
-/// owns: nothing; the temporary state is wiped
-/// thread: any thread (no shared state)
-/// example: var t: CrHmacSha512; cr_hmac_sha512(&t, &k[0], 32, m.chars, (int64)m.length);
+/// Computes HMAC-SHA512(key, msg) in one call, for a key of any length.
+/// returns: CR_OK; CR_E_ARG (out is left zeroed)
 export fn cr_hmac_sha512(out: CrHmacSha512*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   cr_wipe(&out->b[0], 64);
@@ -435,14 +318,8 @@ export fn cr_hmac_sha512(out: CrHmacSha512*, key: uint8*, keylen: int64, msg: ui
   return cr_hmac_sha512_final(&st, out);
 }
 
-/// Checks an HMAC-SHA512 tag in constant time: recomputes the tag and compares
-/// with cr_equal.
-/// in: tag, the received tag; key/keylen and msg/n as cr_hmac_sha512
-/// returns: true only if the tag is valid; false for a wrong tag and for
-///   every error (fails closed)
-/// owns: nothing; the recomputed tag is wiped
-/// thread: any thread (no shared state)
-/// example: if (!cr_hmac_sha512_verify(&t, &k[0], 32, m.chars, (int64)m.length)) { reject(); }
+/// Checks an HMAC-SHA512 tag in constant time: recomputes the tag and compares with cr_equal.
+/// returns: true only if the tag is valid; false for a wrong tag and for every error
 export fn cr_hmac_sha512_verify(tag: CrHmacSha512*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool {
   if (tag == 0) { return false; }
   var want: CrHmacSha512;

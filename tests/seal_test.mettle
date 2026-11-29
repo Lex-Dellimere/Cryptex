@@ -1,7 +1,4 @@
-// Sealed messages (nonce || ciphertext || tag): the layout checked with
-// cr_aead_decrypt, the version byte, the draft-irtf-cfrg-xchacha A.3.1
-// vector (rejected: its nonce does not start with version 1), round trips, fresh nonces, fail-closed
-// opening (tamper, wrong ad/key, short input, capacity) and argument checks.
+// Sealed messages (nonce || ciphertext || tag): layout, version byte, round trips and fail-closed opening.
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
@@ -33,7 +30,6 @@ fn main() -> int32 {
   sv[0] = (uint8)CR_SEAL_VERSION;
   tc_rc("A.3.1 version patched", cr_open(&out[0], 200, &olen, &sv[0], slen, &ad[0], 12, &key), CR_E_VERIFY);
 
-  // Round trip with ad.
   var k2: CrKey32;
   tc_rc("keygen", cr_aead_keygen(&k2), CR_OK);
   var box: uint8[200];
@@ -53,14 +49,12 @@ fn main() -> int32 {
   tc_rc("layout via aead", cr_aead_decrypt(&lo[0], 200, &lol, &box[24], blen - 24, &ad[0], 12, &bn, &k2), CR_OK);
   tc_ok("layout plaintext", lol == mlen && cr_equal(&lo[0], pt.chars, mlen));
 
-  // Exact capacities.
   var exact: uint8[200];
   var elen: int64 = 0;
   tc_rc("seal exact cap", cr_seal(&exact[0], slen, &elen, pt.chars, mlen, 0, 0, &k2), CR_OK);
   tc_rc("open exact cap", cr_open(&out[0], mlen, &olen, &exact[0], elen, 0, 0, &k2), CR_OK);
   tc_ok("exact round trip", olen == mlen && cr_equal(&out[0], pt.chars, mlen));
 
-  // Empty message.
   var eb: uint8[48];
   var el: int64 = 0;
   tc_rc("seal empty", cr_seal(&eb[0], 48, &el, 0, 0, 0, 0, &k2), CR_OK);
@@ -118,7 +112,6 @@ fn main() -> int32 {
   k2.b[31] = k2.b[31] ^ 1;
   tc_rc("open still ok after failures", cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2), CR_OK);
 
-  // Short input, capacity.
   tc_fill(&out[0], 200, 255);
   olen = 99;
   tc_rc("slen 39", cr_open(&out[0], 200, &olen, &box[0], 39, 0, 0, &k2), CR_E_VERIFY);
@@ -131,7 +124,6 @@ fn main() -> int32 {
   tc_rc("open space", cr_open(&out[0], slen - 41, &olen, &box[0], blen, &ad[0], 12, &k2), CR_E_SPACE);
   tc_ok("open space: no length", olen == 0);
 
-  // Argument errors.
   tc_rc("seal null key", cr_seal(&box2[0], 200, &blen2, pt.chars, mlen, 0, 0, 0), CR_E_ARG);
   tc_rc("seal null out_len", cr_seal(&box2[0], 200, 0, pt.chars, mlen, 0, 0, &k2), CR_E_ARG);
   tc_rc("seal negative mlen", cr_seal(&box2[0], 200, &blen2, pt.chars, -1, 0, 0, &k2), CR_E_ARG);

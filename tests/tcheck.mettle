@@ -1,5 +1,4 @@
-// Shared checks for the test programs (tests/*_test.mettle). Hex here is a plain Mettle
-// loop, so vector checks do not depend on the library's own encoder.
+// Shared checks for the test programs. Hex here is a plain loop, so vector checks do not use the library encoder.
 
 import "std/io";
 import "std/mem";

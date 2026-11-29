@@ -1,7 +1,4 @@
-// AArch64 stand-in for poly1305_x86_64.mettle: this target uses the 26-bit
-// limb code in poly1305.mettle, so crx_poly1305_x64 says 0 and the other
-// functions are never called. They exist so the same code compiles
-// everywhere.
+// AArch64 stand-ins for the x86-64 base 2^64 Poly1305 core; crx_poly1305_x64 says 0.
 
 /// internal: 0: no base 2^64 Poly1305 core on this target.
 export fn crx_poly1305_x64() -> uint32 {

@@ -1,19 +1,7 @@
-// ECDSA on NIST P-256 (secp256r1) and P-384 (secp384r1), in pure Mettle:
-// deterministic signatures (RFC 6979) with constant-time signing, and strict
-// verification.
-// Standards: FIPS 186-5 (ECDSA), SEC 1 v2, RFC 6979 (the nonce), RFC 3279
-// (the DER signature, SEQUENCE { INTEGER r, INTEGER s }).
-//
+// ECDSA on NIST P-256 and P-384: deterministic signatures (RFC 6979) and strict verification per FIPS 186-5.
 // Ported from BearSSL (ecdsa_i31_sign_raw.c, ecdsa_i31_vrfy_raw.c,
 // ecdsa_i31_bits.c, ecdsa_rta.c, ecdsa_atr.c, hmac_drbg.c), Copyright (c) 2016
 // Thomas Pornin, MIT license; see NOTICE.
-//
-// A signature is DER: at most 72 bytes (CR_P256_ECDSA_SIG_MAX) on P-256 and
-// 104 bytes (CR_P384_ECDSA_SIG_MAX) on P-384. The message
-// is hashed inside, with SHA-256, SHA-384 or SHA-512 (CR_HASH_*); the same
-// hash drives the RFC 6979 nonce, so the same message, key and hash always
-// give the same signature. A public key is the uncompressed point 0x04 || X
-// || Y (65 bytes on P-256, 97 on P-384).
 
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -24,31 +12,16 @@ import "cryptex/ecc/p384";
 import "cryptex/hash/hash";
 import "cryptex/mac/mac";
 
-/// Largest DER signature cr_p256_ecdsa_sign can write: 72 bytes (a SEQUENCE
-/// of two INTEGERs of up to 33 bytes each).
-/// in: -
-/// returns: 72
-/// owns: nothing
-/// thread: constant
-/// example: var sig: uint8[72]; var sl: int64; cr_p256_ecdsa_sign(&sig[0], CR_P256_ECDSA_SIG_MAX, &sl, m, n, CR_HASH_SHA256, &sk);
+/// Largest DER signature cr_p256_ecdsa_sign can write, in bytes.
 export const CR_P256_ECDSA_SIG_MAX: int64 = 72;
 
-/// Largest DER signature cr_p384_ecdsa_sign can write: 104 bytes (a SEQUENCE
-/// of two INTEGERs of up to 49 bytes each).
-/// in: -
-/// returns: 104
-/// owns: nothing
-/// thread: constant
-/// example: var sig: uint8[104]; var sl: int64; cr_p384_ecdsa_sign(&sig[0], CR_P384_ECDSA_SIG_MAX, &sl, m, n, CR_HASH_SHA384, &sk);
+/// Largest DER signature cr_p384_ecdsa_sign can write, in bytes.
 export const CR_P384_ECDSA_SIG_MAX: int64 = 104;
 
-// Words of a 256-bit i31 integer: the header and nine data words; twelve
-// leaves slack and keeps the count even.
+// Words of a 256-bit i31 integer: the header and nine data words, rounded up to 12.
 const CRX_ECDSA_I31_LEN: int64 = 12;
 
-// ---------------------------------------------------------------------------
-// HMAC_DRBG (NIST SP 800-90A), as BearSSL's hmac_drbg.c, over cryptex HMAC
-// chosen by hash id.
+// HMAC_DRBG (NIST SP 800-90A), as BearSSL's hmac_drbg.c, over cryptex HMAC chosen by hash id.
 
 struct CrxDrbg {
   k: uint8[64];
@@ -57,8 +30,7 @@ struct CrxDrbg {
   id: int32;
 }
 
-// out = HMAC(key, a || b || c) for the hash id; each part may be empty
-// (length 0). out has room for the digest (hlen bytes).
+// out = HMAC(key, a || b || c) for the hash id; any part may be empty (length 0).
 fn crx_drbg_hmac(out: uint8*, id: int32, key: uint8*, klen: int64, a: uint8*, alen: int64, b: uint8*, blen: int64, c: uint8*, clen: int64) {
   if (id == CR_HASH_SHA256) {
     var st: CrHmacSha256State;
@@ -98,9 +70,8 @@ fn crx_drbg_hmac(out: uint8*, id: int32, key: uint8*, klen: int64, a: uint8*, al
   cr_wipe(cr_hmac_sha512_state_bytes(&st), 512);
 }
 
-// HMAC_DRBG update with a seed (len may be 0): K = HMAC(K, V || 0x00 ||
-// seed); V = HMAC(K, V); and, for a non-empty seed, K = HMAC(K, V || 0x01 ||
-// seed); V = HMAC(K, V).
+// HMAC_DRBG update: K = HMAC(K, V || 0x00 || seed), V = HMAC(K, V); with a non-empty seed
+// repeat with 0x01 in place of 0x00.
 fn crx_drbg_update(d: CrxDrbg*, seed: uint8*, len: int64) {
   var x: uint8[1];
   var t: uint8[64];
@@ -119,8 +90,7 @@ fn crx_drbg_update(d: CrxDrbg*, seed: uint8*, len: int64) {
   cr_wipe(&t[0], 64);
 }
 
-// Instantiates the DRBG: K = 0x00 ..., V = 0x01 ..., then update with the
-// seed. id is a valid CR_HASH_* id.
+// Instantiates the DRBG: K = 0x00..., V = 0x01..., then updates with the seed; id is a valid CR_HASH_* id.
 fn crx_drbg_init(d: CrxDrbg*, id: int32, seed: uint8*, len: int64) {
   d->id = id;
   d->hlen = crx_hash_len(id);
@@ -162,14 +132,8 @@ fn crx_drbg_wipe(d: CrxDrbg*) {
   cr_wipe(&d->v[0], 64);
 }
 
-// ---------------------------------------------------------------------------
-// bits2int (ecdsa_i31_bits.c).
-
-/// internal: the "bits2int" of RFC 6979 (section 2.3.2): reads len bytes at
-/// src as a big-endian integer, keeps its leftmost bits so that it is no
-/// longer than the order (ebitlen is the encoded bit length of the modulus,
-/// x[0] of its i31 form), and stores it in x, which takes that size. The
-/// result is not reduced; it is below twice the modulus.
+/// internal: RFC 6979 section 2.3.2 bits2int: reads len bytes of src as a big-endian integer, keeps the leftmost bits
+/// that fit the order (ebitlen is x[0] of its i31 form) and stores it in x. Not reduced; below twice the modulus.
 export fn crx_ecdsa_bits2int(x: uint32*, src: uint8*, len_in: int64, ebitlen: uint32) {
   var len: int64 = len_in;
   var bitlen: uint32 = ebitlen - (ebitlen >> 5);
@@ -184,9 +148,6 @@ export fn crx_ecdsa_bits2int(x: uint32*, src: uint8*, len_in: int64, ebitlen: ui
   crx_i31_rshift(x, sc);
   x[0] = ebitlen;
 }
-
-// ---------------------------------------------------------------------------
-// DER conversion (ecdsa_rta.c, ecdsa_atr.c).
 
 // Length of the ASN.1 INTEGER content for the unsigned big-endian x: leading
 // zeros removed, one 0x00 added when the top bit would otherwise be set.
@@ -203,10 +164,8 @@ fn crx_ecdsa_int_length(x: uint8*, xlen_in: int64) -> int64 {
   return xlen;
 }
 
-/// internal: converts a raw signature r || s (sig_len bytes, r and s of equal
-/// length) to DER, in place; the buffer must have room for the DER form (at
-/// most 2 * sig_len / 2 + 9 bytes). Returns the DER length, or 0 on error
-/// (odd length, or an integer over 125 bytes).
+/// internal: converts a raw signature r || s to DER in place; the buffer needs room for the DER form (sig_len + 9 bytes).
+/// Returns the DER length, or 0 on error (odd length, or an integer over 125 bytes).
 export fn crx_ecdsa_raw_to_asn1(buf: uint8*, sig_len: int64) -> int64 {
   var tmp: uint8[257];
   if ((sig_len & 1) != 0) {
@@ -255,11 +214,8 @@ export fn crx_ecdsa_raw_to_asn1(buf: uint8*, sig_len: int64) -> int64 {
   return off;
 }
 
-/// internal: converts a DER signature (sig_len bytes) to the raw form r || s
-/// with r and s of equal length, in place. Lenient like BearSSL: it accepts
-/// a few non-minimal encodings (leading zeros in the integers), so a caller
-/// that needs strict DER must re-encode and compare. Returns the raw length,
-/// or 0 on error.
+/// internal: converts a DER signature to r || s in place and returns the raw length, or 0 on error.
+/// Lenient (accepts leading zeros in the integers), so strict callers must re-encode and compare.
 export fn crx_ecdsa_asn1_to_raw(buf: uint8*, sig_len: int64) -> int64 {
   var tmp: uint8[254];
   if (sig_len < 8) {
@@ -329,9 +285,6 @@ export fn crx_ecdsa_asn1_to_raw(buf: uint8*, sig_len: int64) -> int64 {
   return raw_len;
 }
 
-// ---------------------------------------------------------------------------
-// Signature (ecdsa_i31_sign_raw.c).
-
 // n = the group order as an i31 integer; returns its ninv31.
 fn crx_ecdsa_order(n: uint32*) -> uint32 {
   var nb: uint8[32];
@@ -345,12 +298,8 @@ fn crx_ecdsa_reduce_once(x: uint32*, n: uint32*) {
   crx_i31_sub(x, n, crx_i31_sub(x, n, 0) ^ 1);
 }
 
-/// internal: ECDSA signature over a hash value, raw form. hash_id is the
-/// CR_HASH_* id of the hash that produced hash (hash_len bytes) and also
-/// drives the RFC 6979 nonce; sk is the 32-byte big-endian secret scalar.
-/// Writes r || s (64 bytes) to sig and returns 64; returns 0 if the scalar is
-/// 0 or not lower than the order (sig is then untouched). Constant time in
-/// the scalar and the nonce; every temporary is wiped.
+/// internal: ECDSA signature on P-256 over hash; hash_id is the CR_HASH_* id of the hash and drives the RFC 6979 nonce.
+/// Writes r || s (64 bytes) to sig and returns 64, or 0 if sk is not in [1, n-1]. Constant time in the scalar and nonce.
 export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, hash_len: int64, sk: uint8*) -> int64 {
   var n: uint32[12];
   var r: uint32[12];
@@ -366,8 +315,6 @@ export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
 
   var n0i: uint32 = crx_ecdsa_order(&n[0]);
 
-  // The private key as an i31 integer; it must be below the order and
-  // nonzero.
   var ok: uint32 = crx_i31_decode_mod(&x[0], sk, 32, &n[0]);
   ok = ok & crx_ct_not(crx_i31_iszero(&x[0]));
   if (ok == 0) {
@@ -375,12 +322,10 @@ export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
     return 0;
   }
 
-  // Truncate the hash value and reduce it modulo the order.
   crx_ecdsa_bits2int(&m[0], hash, hash_len, n[0]);
   crx_ecdsa_reduce_once(&m[0], &n[0]);
 
-  // RFC 6979: HMAC_DRBG seeded with the private key and the reduced hash
-  // value, drawing 32-byte candidates until one is in [1, n-1].
+  // RFC 6979: HMAC_DRBG seeded with the key and the reduced hash; candidates are drawn until one is in [1, n-1].
   crx_i31_encode(&tt[0], 32, &x[0]);
   crx_i31_encode(&tt[32], 32, &m[0]);
   crx_drbg_init(&drbg, hash_id, &tt[0], 64);
@@ -395,8 +340,7 @@ export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
     }
   }
 
-  // k * G, its X coordinate reduced modulo the order (a single subtraction,
-  // the order being prime and close to the field size).
+  // X of k * G modulo the order; one subtraction suffices since the order is prime and close to the field size.
   crx_i31_encode(&tt[0], 32, &k[0]);
   var ulen: int64 = crx_p256_mulgen(&eu[0], &tt[0], 32);
   crx_i31_zero(&r[0], n[0]);
@@ -404,16 +348,14 @@ export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
   r[0] = n[0];
   crx_ecdsa_reduce_once(&r[0], &n[0]);
 
-  // 1/k in double-Montgomery form: convert from Montgomery twice, then a
-  // modular exponentiation by n - 2.
+  // 1/k in double-Montgomery form: leave Montgomery twice, then exponentiate by n - 2.
   crx_i31_from_monty(&k[0], &n[0], n0i);
   crx_i31_from_monty(&k[0], &n[0], n0i);
   crx_p256_order(&tt[0]);
   tt[31] = tt[31] - 2;
   crx_i31_modpow(&k[0], &tt[0], 32, &n[0], n0i, &t1[0], &t2[0]);
 
-  // s = (m + x * r) / k mod n. k holds R^2/k, so Montgomery products and
-  // conversions do it all.
+  // s = (m + x * r) / k mod n; k holds R^2/k, so Montgomery products do it all.
   crx_i31_from_monty(&m[0], &n[0], n0i);
   crx_i31_montymul(&t1[0], &x[0], &r[0], &n[0], n0i);
   var ctl: uint32 = crx_i31_add(&t1[0], &m[0], 1);
@@ -438,13 +380,8 @@ export fn crx_ecdsa_p256_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
   return 64;
 }
 
-// ---------------------------------------------------------------------------
-// Verification (ecdsa_i31_vrfy_raw.c).
-
-/// internal: verifies a raw ECDSA signature r || s (sig_len bytes, even, r
-/// and s of sig_len / 2 bytes each) over a hash value (hash_len bytes) with
-/// the 65-byte public key pk (0x04 || X || Y, fully validated). Returns 1 if
-/// valid, else 0. r and s must be in [1, n-1]. Uses public data only.
+/// internal: verifies the raw signature r || s (sig_len even) on P-256 over hash with the validated 65-byte key pk.
+/// Returns 1 if valid, else 0. Public data only.
 export fn crx_ecdsa_p256_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_len: int64, sig: uint8*, sig_len: int64) -> uint32 {
   var n: uint32[12];
   var r: uint32[12];
@@ -463,7 +400,6 @@ export fn crx_ecdsa_p256_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
     return 0;
   }
 
-  // r and s must be below the order, and nonzero.
   var n0i: uint32 = crx_ecdsa_order(&n[0]);
   if (crx_i31_decode_mod(&r[0], sig, rlen, &n[0]) == 0) {
     return 0;
@@ -478,28 +414,23 @@ export fn crx_ecdsa_p256_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
     return 0;
   }
 
-  // 1/s in Montgomery form: convert from Montgomery first, then invert by
-  // exponentiation to n - 2.
+  // 1/s: leave Montgomery form, then exponentiate by n - 2.
   crx_i31_from_monty(&s[0], &n[0], n0i);
   crx_p256_order(&tx[0]);
   tx[31] = tx[31] - 2;
   crx_i31_modpow(&s[0], &tx[0], 32, &n[0], n0i, &t1[0], &t2[0]);
 
-  // The hash value, truncated and reduced, times 1/s.
   crx_ecdsa_bits2int(&t1[0], hash, hash_len, n[0]);
   crx_ecdsa_reduce_once(&t1[0], &n[0]);
   crx_i31_montymul(&t2[0], &t1[0], &s[0], &n[0], n0i);
   crx_i31_encode(&ty[0], 32, &t2[0]);
 
-  // r times 1/s.
   crx_i31_montymul(&t1[0], &r[0], &s[0], &n[0], n0i);
   crx_i31_encode(&tx[0], 32, &t1[0]);
 
-  // The point (r/s) * Q + (h/s) * G.
   for i in 0..65 { eu[i] = pk[i]; }
   var res: uint32 = crx_p256_muladd(&eu[0], 0, 65, &tx[0], 32, &ty[0], 32);
 
-  // Its X coordinate modulo the order must be r.
   crx_i31_zero(&t1[0], n[0]);
   crx_i31_decode(&t1[0], &eu[1], 32);
   t1[0] = n[0];
@@ -509,9 +440,6 @@ export fn crx_ecdsa_p256_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
   return res;
 }
 
-// ---------------------------------------------------------------------------
-// P-384 signature and verification: the same code on 48-byte scalars.
-
 // n = the P-384 group order as an i31 integer; returns its ninv31.
 fn crx_ecdsa_order384(n: uint32*) -> uint32 {
   var nb: uint8[48];
@@ -520,12 +448,8 @@ fn crx_ecdsa_order384(n: uint32*) -> uint32 {
   return crx_i31_ninv31(n[1]);
 }
 
-/// internal: ECDSA signature over a hash value on P-384, raw form. hash_id is
-/// the CR_HASH_* id of the hash that produced hash (hash_len bytes) and also
-/// drives the RFC 6979 nonce; sk is the 48-byte big-endian secret scalar.
-/// Writes r || s (96 bytes) to sig and returns 96; returns 0 if the scalar is
-/// 0 or not lower than the order (sig is then untouched). Constant time in
-/// the scalar and the nonce; every temporary is wiped.
+/// internal: ECDSA signature on P-384 over hash; hash_id is the CR_HASH_* id of the hash and drives the RFC 6979 nonce.
+/// Writes r || s (96 bytes) to sig and returns 96, or 0 if sk is not in [1, n-1]. Constant time in the scalar and nonce.
 export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, hash_len: int64, sk: uint8*) -> int64 {
   var n: uint32[16];
   var r: uint32[16];
@@ -541,8 +465,6 @@ export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
 
   var n0i: uint32 = crx_ecdsa_order384(&n[0]);
 
-  // The private key as an i31 integer; it must be below the order and
-  // nonzero.
   var ok: uint32 = crx_i31_decode_mod(&x[0], sk, 48, &n[0]);
   ok = ok & crx_ct_not(crx_i31_iszero(&x[0]));
   if (ok == 0) {
@@ -550,12 +472,10 @@ export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
     return 0;
   }
 
-  // Truncate the hash value and reduce it modulo the order.
   crx_ecdsa_bits2int(&m[0], hash, hash_len, n[0]);
   crx_ecdsa_reduce_once(&m[0], &n[0]);
 
-  // RFC 6979: HMAC_DRBG seeded with the private key and the reduced hash
-  // value, drawing 48-byte candidates until one is in [1, n-1].
+  // RFC 6979: HMAC_DRBG seeded with the key and the reduced hash; candidates are drawn until one is in [1, n-1].
   crx_i31_encode(&tt[0], 48, &x[0]);
   crx_i31_encode(&tt[48], 48, &m[0]);
   crx_drbg_init(&drbg, hash_id, &tt[0], 96);
@@ -570,8 +490,7 @@ export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
     }
   }
 
-  // k * G, its X coordinate reduced modulo the order (a single subtraction,
-  // the order being prime and close to the field size).
+  // X of k * G modulo the order; one subtraction suffices since the order is prime and close to the field size.
   crx_i31_encode(&tt[0], 48, &k[0]);
   var ulen: int64 = crx_p384_mulgen(&eu[0], &tt[0], 48);
   crx_i31_zero(&r[0], n[0]);
@@ -579,16 +498,14 @@ export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
   r[0] = n[0];
   crx_ecdsa_reduce_once(&r[0], &n[0]);
 
-  // 1/k in double-Montgomery form: convert from Montgomery twice, then a
-  // modular exponentiation by n - 2.
+  // 1/k in double-Montgomery form: leave Montgomery twice, then exponentiate by n - 2.
   crx_i31_from_monty(&k[0], &n[0], n0i);
   crx_i31_from_monty(&k[0], &n[0], n0i);
   crx_p384_order(&tt[0]);
   tt[47] = tt[47] - 2;
   crx_i31_modpow(&k[0], &tt[0], 48, &n[0], n0i, &t1[0], &t2[0]);
 
-  // s = (m + x * r) / k mod n. k holds R^2/k, so Montgomery products and
-  // conversions do it all.
+  // s = (m + x * r) / k mod n; k holds R^2/k, so Montgomery products do it all.
   crx_i31_from_monty(&m[0], &n[0], n0i);
   crx_i31_montymul(&t1[0], &x[0], &r[0], &n[0], n0i);
   var ctl: uint32 = crx_i31_add(&t1[0], &m[0], 1);
@@ -613,11 +530,8 @@ export fn crx_ecdsa_p384_sign_raw(sig: uint8*, hash_id: int32, hash: uint8*, has
   return 96;
 }
 
-/// internal: verifies a raw ECDSA signature r || s on P-384 (sig_len bytes,
-/// even, r and s of sig_len / 2 bytes each) over a hash value (hash_len
-/// bytes) with the 97-byte public key pk (0x04 || X || Y, fully validated).
-/// Returns 1 if valid, else 0. r and s must be in [1, n-1]. Uses public data
-/// only.
+/// internal: verifies the raw signature r || s (sig_len even) on P-384 over hash with the validated 97-byte key pk.
+/// Returns 1 if valid, else 0. Public data only.
 export fn crx_ecdsa_p384_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_len: int64, sig: uint8*, sig_len: int64) -> uint32 {
   var n: uint32[16];
   var r: uint32[16];
@@ -636,7 +550,6 @@ export fn crx_ecdsa_p384_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
     return 0;
   }
 
-  // r and s must be below the order, and nonzero.
   var n0i: uint32 = crx_ecdsa_order384(&n[0]);
   if (crx_i31_decode_mod(&r[0], sig, rlen, &n[0]) == 0) {
     return 0;
@@ -651,28 +564,23 @@ export fn crx_ecdsa_p384_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
     return 0;
   }
 
-  // 1/s in Montgomery form: convert from Montgomery first, then invert by
-  // exponentiation to n - 2.
+  // 1/s: leave Montgomery form, then exponentiate by n - 2.
   crx_i31_from_monty(&s[0], &n[0], n0i);
   crx_p384_order(&tx[0]);
   tx[47] = tx[47] - 2;
   crx_i31_modpow(&s[0], &tx[0], 48, &n[0], n0i, &t1[0], &t2[0]);
 
-  // The hash value, truncated and reduced, times 1/s.
   crx_ecdsa_bits2int(&t1[0], hash, hash_len, n[0]);
   crx_ecdsa_reduce_once(&t1[0], &n[0]);
   crx_i31_montymul(&t2[0], &t1[0], &s[0], &n[0], n0i);
   crx_i31_encode(&ty[0], 48, &t2[0]);
 
-  // r times 1/s.
   crx_i31_montymul(&t1[0], &r[0], &s[0], &n[0], n0i);
   crx_i31_encode(&tx[0], 48, &t1[0]);
 
-  // The point (r/s) * Q + (h/s) * G.
   for i in 0..97 { eu[i] = pk[i]; }
   var res: uint32 = crx_p384_muladd(&eu[0], 0, 97, &tx[0], 48, &ty[0], 48);
 
-  // Its X coordinate modulo the order must be r.
   crx_i31_zero(&t1[0], n[0]);
   crx_i31_decode(&t1[0], &eu[1], 48);
   t1[0] = n[0];
@@ -682,27 +590,10 @@ export fn crx_ecdsa_p384_vrfy_raw(hash: uint8*, hash_len: int64, pk: uint8*, pk_
   return res;
 }
 
-// ---------------------------------------------------------------------------
-// Public API.
-
-/// Signs a message with ECDSA on P-256 and returns the signature in DER
-/// (SEQUENCE { INTEGER r, INTEGER s }, 8 to 72 bytes). The message is hashed
-/// with the chosen hash (CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512);
-/// the nonce is deterministic (RFC 6979, HMAC_DRBG over the same hash), so a
-/// bad random source cannot leak the key, and the same inputs always give the
-/// same signature. The signing time does not depend on the secret scalar or
-/// the nonce.
-/// in: sig, writable for sig_cap bytes (CR_P256_ECDSA_SIG_MAX = 72 always
-///   suffices); sig_len, receives the length; msg readable for n bytes (msg
-///   may be 0 only when n == 0); hash a CR_HASH_* id; sk the secret scalar
-/// returns: CR_OK; CR_E_ARG (null pointer, negative n or sig_cap, unknown
-///   hash id); CR_E_KEY if the scalar is 0 or not lower than the group order;
-///   CR_E_SPACE if sig_cap is smaller than the DER length (nothing is
-///   written). On every error *sig_len is 0
-/// owns: sk is secret caller memory; every temporary (nonce, DRBG state,
-///   scalars) is wiped before return
-/// thread: any thread (no shared state)
-/// example: var sl: int64; if (cr_p256_ecdsa_sign(&sig[0], 72, &sl, m.chars, (int64)m.length, CR_HASH_SHA256, &sk) != CR_OK) { fail(); }
+/// Signs msg with ECDSA on P-256 (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512) and writes the DER
+/// signature (up to CR_P256_ECDSA_SIG_MAX = 72 bytes) to sig. The nonce is deterministic (RFC 6979). *sig_len is 0 on error.
+/// Signing time does not depend on sk or the nonce. The caller wipes sk when done.
+/// returns: CR_OK; CR_E_ARG; CR_E_KEY if sk is not in [1, n-1]; CR_E_SPACE if sig_cap is below the DER length
 export fn cr_p256_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, sk: CrP256Secret*) -> int32 {
   if (sig_len == 0) { return CR_E_ARG; }
   *sig_len = 0;
@@ -736,21 +627,9 @@ export fn cr_p256_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: 
   return CR_OK;
 }
 
-/// Verifies an ECDSA P-256 signature over a message. The message is hashed
-/// with the chosen hash (CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512).
-/// The public key is the 65-byte point 0x04 || X || Y and is fully validated
-/// (coordinates below the field prime, on the curve). The signature must be
-/// strict DER: it is converted to r || s and encoded again, and the two
-/// encodings must be byte-identical (no leading zeros, no BER forms); r and s
-/// must be in [1, n-1]. Only public data is used.
-/// in: sig readable for sig_len bytes; msg readable for n bytes (msg may be 0
-///   only when n == 0); hash a CR_HASH_* id; pk readable for pk_len bytes
-/// returns: true only for a valid signature; false for an invalid one and for
-///   every error (null pointer, negative length, unknown hash, bad key or
-///   signature encoding): it fails closed
-/// owns: nothing
-/// thread: any thread (no shared state)
-/// example: if (!cr_p256_ecdsa_verify(&sig[0], sl, m.chars, (int64)m.length, CR_HASH_SHA256, &pk[0], 65)) { reject(); }
+/// Verifies an ECDSA P-256 signature over msg (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512).
+/// The 65-byte public key is fully validated and the signature must be strict DER with r and s in [1, n-1].
+/// returns: true only for a valid signature; false on every error (fails closed)
 export fn cr_p256_ecdsa_verify(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, pk: uint8*, pk_len: int64) -> bool {
   if (sig == 0 || pk == 0 || sig_len < 0 || n < 0 || pk_len < 0) { return false; }
   if (msg == 0 && n > 0) { return false; }
@@ -778,25 +657,10 @@ export fn cr_p256_ecdsa_verify(sig: uint8*, sig_len: int64, msg: uint8*, n: int6
   return crx_ecdsa_p256_vrfy_raw(&h[0], hl, pk, pk_len, &raw[0], rawlen) == 1;
 }
 
-
-/// Signs a message with ECDSA on P-384 and returns the signature in DER
-/// (SEQUENCE { INTEGER r, INTEGER s }, 8 to 104 bytes). The message is hashed
-/// with the chosen hash (CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512);
-/// the nonce is deterministic (RFC 6979, HMAC_DRBG over the same hash), so a
-/// bad random source cannot leak the key, and the same inputs always give the
-/// same signature. The signing time does not depend on the secret scalar or
-/// the nonce.
-/// in: sig, writable for sig_cap bytes (CR_P384_ECDSA_SIG_MAX = 104 always
-///   suffices); sig_len, receives the length; msg readable for n bytes (msg
-///   may be 0 only when n == 0); hash a CR_HASH_* id; sk the secret scalar
-/// returns: CR_OK; CR_E_ARG (null pointer, negative n or sig_cap, unknown
-///   hash id); CR_E_KEY if the scalar is 0 or not lower than the group order;
-///   CR_E_SPACE if sig_cap is smaller than the DER length (nothing is
-///   written). On every error *sig_len is 0
-/// owns: sk is secret caller memory; every temporary (nonce, DRBG state,
-///   scalars) is wiped before return
-/// thread: any thread (no shared state)
-/// example: var sl: int64; if (cr_p384_ecdsa_sign(&sig[0], 104, &sl, m.chars, (int64)m.length, CR_HASH_SHA384, &sk) != CR_OK) { fail(); }
+/// Signs msg with ECDSA on P-384 (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512) and writes the DER
+/// signature (up to CR_P384_ECDSA_SIG_MAX = 104 bytes) to sig. The nonce is deterministic (RFC 6979). *sig_len is 0 on error.
+/// Signing time does not depend on sk or the nonce. The caller wipes sk when done.
+/// returns: CR_OK; CR_E_ARG; CR_E_KEY if sk is not in [1, n-1]; CR_E_SPACE if sig_cap is below the DER length
 export fn cr_p384_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, sk: CrP384Secret*) -> int32 {
   if (sig_len == 0) { return CR_E_ARG; }
   *sig_len = 0;
@@ -830,21 +694,9 @@ export fn cr_p384_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: 
   return CR_OK;
 }
 
-/// Verifies an ECDSA P-384 signature over a message. The message is hashed
-/// with the chosen hash (CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512).
-/// The public key is the 97-byte point 0x04 || X || Y and is fully validated
-/// (coordinates below the field prime, on the curve). The signature must be
-/// strict DER: it is converted to r || s and encoded again, and the two
-/// encodings must be byte-identical (no leading zeros, no BER forms); r and s
-/// must be in [1, n-1]. Only public data is used.
-/// in: sig readable for sig_len bytes; msg readable for n bytes (msg may be 0
-///   only when n == 0); hash a CR_HASH_* id; pk readable for pk_len bytes
-/// returns: true only for a valid signature; false for an invalid one and for
-///   every error (null pointer, negative length, unknown hash, bad key or
-///   signature encoding): it fails closed
-/// owns: nothing
-/// thread: any thread (no shared state)
-/// example: if (!cr_p384_ecdsa_verify(&sig[0], sl, m.chars, (int64)m.length, CR_HASH_SHA384, &pk[0], 97)) { reject(); }
+/// Verifies an ECDSA P-384 signature over msg (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512).
+/// The 97-byte public key is fully validated and the signature must be strict DER with r and s in [1, n-1].
+/// returns: true only for a valid signature; false on every error (fails closed)
 export fn cr_p384_ecdsa_verify(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, pk: uint8*, pk_len: int64) -> bool {
   if (sig == 0 || pk == 0 || sig_len < 0 || n < 0 || pk_len < 0) { return false; }
   if (msg == 0 && n > 0) { return false; }

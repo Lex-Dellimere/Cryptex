@@ -1,10 +1,4 @@
-// MD5 (RFC 1321) and SHA-1 (FIPS 180-4) through the public legacy API
-// (cr_md5, cr_sha1 and their _init/_update/_final forms): the RFC 1321 A.5
-// test suite, the FIPS 180-4 "abc" example, every row of
-// tests/vectors/vec_md5.mettle (msg|md5) and tests/vectors/vec_sha1.mettle
-// (msg|sha1|key|hmac, fields 0 and 1). Every message is hashed in one shot and
-// fed in pieces of 1, 7, 64 and 1000 bytes; the state must be all zero after
-// _final; argument errors are checked at the end.
+// MD5 and SHA-1 through the legacy API: RFC 1321 and FIPS 180-4 vectors, and the vec_md5 and vec_sha1 rows.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_md5";

@@ -1,18 +1,9 @@
-// SHA-256 compression on x86-64 with the SHA extensions (SHA-NI), chosen at
-// run time (crx_sha256_hw_available). The portable code in sha2.mettle stays
-// the fallback. Ported from the public-domain SHA-Intrinsics code by Jeffrey
-// Walton (sha256-x86.c, after Intel's sample by Sean Gulley): the state is
-// kept as ABEF and CDGH, sha256rnds2 does two rounds with the message words
-// in xmm0, and sha256msg1/sha256msg2 build the message schedule four words
-// at a time. The C intrinsics are written as assembly.
-//
-// The Mettle assembler does not know the SHA, pshufb, pshufd, palignr or
-// pblendw instructions, so those are db bytes from GNU as, with the
-// instruction beside each line. There is no branch, address or table lookup
-// that depends on the data, so this path is constant time.
+// SHA-256 compression with x86-64 SHA-NI, chosen at run time; sha2.mettle holds the portable fallback.
+// Ported from the public-domain SHA-Intrinsics code by Jeffrey Walton (sha256-x86.c, after Intel's sample by Sean Gulley).
+// The Mettle assembler lacks the SHA, pshufb, pshufd, palignr and pblendw instructions, so they are db bytes.
+// No branch or address depends on the data, so this path is constant time.
 
-/// internal: 1 if this CPU has SHA-NI, SSSE3 and SSE4.1 (CPUID leaf 7 EBX
-/// bit 29, leaf 1 ECX bits 9 and 19), else 0.
+/// internal: 1 if this CPU has SHA-NI, SSSE3 and SSE4.1, else 0.
 @naked export fn crx_sha256_hw_available() -> uint32 {
   asm {
     push rbx
@@ -36,10 +27,8 @@
   }
 }
 
-/// internal: runs the SHA-256 compression over nblocks 64-byte blocks of
-/// data, updating the 8-word chaining value h in place. k is the 64 round
-/// constants. Needs crx_sha256_hw_available() == 1.
-/// in: h 8 words; data readable for nblocks * 64 bytes; nblocks >= 0
+/// internal: SHA-256 compression over nblocks 64-byte blocks, updating the 8-word state h; k holds the 64 round constants.
+/// Requires crx_sha256_hw_available() == 1.
 @naked export fn crx_sha256_hw_blocks(h: uint32*, data: uint8*, nblocks: int64, k: uint32*) {
   asm {
     test rdx, rdx

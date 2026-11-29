@@ -1,27 +1,4 @@
-// Machine tokens and human codes, pure Mettle (SHA-256 per FIPS 180-4 and
-// HMAC-SHA256 per RFC 2104). They look alike (random characters from an
-// alphabet) but they are different things and are stored differently.
-//
-// WHY two kinds. A machine token (API key, session id, reset link) is long and
-// random: at least 128 bits, so it is stored at rest as plain SHA-256
-// (cr_token_hash); a leaked digest of 128 random bits cannot be brute-forced.
-// A code (a recovery code) is short and typed by a person, about 50 bits for
-// 10 characters. SHA-256 of a ~50-bit code is brute-forceable from a leaked
-// database, and Argon2id would need one slow hash per stored code on every
-// attempt (a submitted code carries no user id to pick the right row). So
-// codes are stored as HMAC-SHA256 under a server pepper kept outside the
-// database (cr_code_hash): a leaked database alone is useless, and a lookup
-// by tag is a single equality query.
-//
-// Tokens use base62 or Crockford base32. There is deliberately no base64url
-// alphabet: its '-' and '_' make the boundary of a "prefix_" ambiguous and
-// break double-click selection. Characters are drawn uniformly with
-// cr_random_u32_below (unbiased). Entropy per
-// character is log2(62) = 5.954 bits (base62) and 5 bits (base32); see
-// cr_token_bits.
-//
-// Everything is written with a terminating nul (so it can go straight to C);
-// the reported length excludes it.
+// Machine tokens (SHA-256, FIPS 180-4) and human codes (HMAC-SHA256, RFC 2104) drawn from an alphabet; output is nul terminated.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -34,59 +11,21 @@ const CR_TOK_A32: string = "0123456789abcdefghjkmnpqrstvwxyz";
 const CR_CODE_CONTEXT: string = "cryptex/code/v1";
 
 /// Alphabet selector: base62, 0-9 A-Z a-z (5.954 bits per character).
-/// in: -
-/// returns: 1
-/// owns: nothing
-/// thread: constant
-/// example: cr_token_new(&t[0], 64, &n, "mtlr_", CR_TOKEN_BASE62, 40);
 export const CR_TOKEN_BASE62: int32 = 1;
-/// Alphabet selector: Crockford base32, lowercase, without i l o u (5 bits
-/// per character).
-/// in: -
-/// returns: 2
-/// owns: nothing
-/// thread: constant
-/// example: cr_token_new(&t[0], 32, &n, "", CR_TOKEN_BASE32, 26);
+/// Alphabet selector: Crockford base32, lowercase, without i l o u (5 bits per character).
 export const CR_TOKEN_BASE32: int32 = 2;
-/// Fewest bits of entropy a token may have (base62 needs 22 characters,
-/// base32 26).
-/// in: -
-/// returns: 128
-/// owns: nothing
-/// thread: constant
-/// example: if (cr_token_bits(CR_TOKEN_BASE62, 22) >= CR_TOKEN_MIN_BITS) { ok(); }
+/// Fewest bits of entropy a token may have.
 export const CR_TOKEN_MIN_BITS: int64 = 128;
 /// Most random characters a token may have.
-/// in: -
-/// returns: 256
-/// owns: nothing
-/// thread: constant
-/// example: var t: uint8[300]; cr_token_new(&t[0], 300, &n, "", CR_TOKEN_BASE62, CR_TOKEN_MAX_CHARS);
 export const CR_TOKEN_MAX_CHARS: int64 = 256;
-/// Longest prefix, in bytes.
-/// in: -
-/// returns: 32
-/// owns: nothing
-/// thread: constant
-/// example: var cap: int64 = CR_TOKEN_MAX_PREFIX + CR_TOKEN_MAX_CHARS + 1;
+/// Longest prefix in bytes.
 export const CR_TOKEN_MAX_PREFIX: int64 = 32;
-/// Fewest random characters a code may have (8 characters is 40 bits; 10 or
-/// more is recommended).
-/// in: -
-/// returns: 8
-/// owns: nothing
-/// thread: constant
-/// example: cr_code_new(&c[0], 16, &n, CR_CODE_MIN_CHARS, 0);
+/// Fewest random characters a code may have.
 export const CR_CODE_MIN_CHARS: int64 = 8;
 /// Most random characters a code may have.
-/// in: -
-/// returns: 32
-/// owns: nothing
-/// thread: constant
-/// example: var c: uint8[40]; cr_code_new(&c[0], 40, &n, CR_CODE_MAX_CHARS, 0);
 export const CR_CODE_MAX_CHARS: int64 = 32;
 
-// The alphabet text for a selector; "" for an unknown selector.
+// The alphabet text for a selector, or "" if unknown.
 fn cr_tok_alpha(a: int32) -> string {
   if (a == CR_TOKEN_BASE62) { return CR_TOK_A62; }
   if (a == CR_TOKEN_BASE32) { return CR_TOK_A32; }
@@ -119,29 +58,14 @@ fn cr_tok_in_alpha(c: uint8, a: string) -> bool {
   return false;
 }
 
-// Is nchars a valid random-part length for a token: at most 256 and at least
-// 128 bits in this alphabet (an unknown alphabet gives bits -1: not valid).
+// Valid random-part length: at most 256 characters and at least 128 bits.
 fn cr_tok_nchars_ok(alphabet: int32, nchars: int64) -> bool {
   if (nchars > CR_TOKEN_MAX_CHARS) { return false; }
   return cr_token_bits(alphabet, nchars) >= CR_TOKEN_MIN_BITS;
 }
 
-/// Generates a random token: prefix, then nchars characters each picked
-/// uniformly from the alphabet (no modulo bias), then a nul. A bearer token
-/// needs at least 128 bits of entropy (CR_TOKEN_MIN_BITS): base62 >= 22
-/// characters, base32 >= 26 (see cr_token_bits).
-/// in: out writable for out_cap >= prefix.length + nchars + 1 bytes; out_len;
-///   prefix, at most 32 bytes of [A-Za-z0-9_-] (may be empty); alphabet, one
-///   of CR_TOKEN_BASE62 / CR_TOKEN_BASE32; nchars <= 256 with
-///   cr_token_bits(alphabet, nchars) >= 128
-/// returns: CR_OK and *out_len = prefix.length + nchars (the nul is not
-///   counted); CR_E_ARG (null out or out_len, bad prefix, unknown alphabet,
-///   nchars too small for 128 bits or above 256); CR_E_SPACE if out_cap is
-///   too small (nothing written); CR_E_INTERNAL if the kernel random source
-///   fails (out, out_cap bytes, is wiped). On error *out_len = 0
-/// owns: nothing; the caller owns out
-/// thread: any thread (no shared state)
-/// example: var t: uint8[64]; var n: int64; cr_token_new(&t[0], 64, &n, "mtlr_", CR_TOKEN_BASE62, 40);  // registry API token
+/// Generates a token: prefix, then nchars characters drawn uniformly from the alphabet, then a nul.
+/// returns: CR_OK with *out_len = prefix.length + nchars (nul not counted); CR_E_ARG (bad prefix, alphabet, or fewer than 128 bits or more than 256 chars); CR_E_SPACE; CR_E_INTERNAL (out is wiped). On error *out_len = 0.
 export fn cr_token_new(out: uint8*, out_cap: int64, out_len: int64*, prefix: string, alphabet: int32, nchars: int64) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
@@ -173,17 +97,8 @@ export fn cr_token_new(out: uint8*, out_cap: int64, out_len: int64*, prefix: str
   return CR_OK;
 }
 
-/// Checks the format of a token: its length is prefix.length + nchars, it
-/// starts with prefix, and every following byte is in the alphabet. Use it to
-/// reject malformed input before any store lookup; it is not a secret
-/// comparison.
-/// in: tok, prefix; alphabet, one of the CR_TOKEN_* selectors; nchars <= 256
-///   with cr_token_bits(alphabet, nchars) >= 128
-/// returns: true if the token has the format; false otherwise, including for
-///   an unknown alphabet or an nchars that cr_token_new would refuse
-/// owns: nothing
-/// thread: any thread (pure)
-/// example: if (!cr_token_check(header, "mtlr_", CR_TOKEN_BASE62, 40)) { reject(); }
+/// Checks that tok is prefix plus nchars characters from the alphabet; a format check, not a secret comparison.
+/// returns: true if the token has the format, false otherwise (including arguments cr_token_new would refuse).
 export fn cr_token_check(tok: string, prefix: string, alphabet: int32, nchars: int64) -> bool {
   var alpha: string = cr_tok_alpha(alphabet);
   if (alpha.length == 0) { return false; }
@@ -202,15 +117,8 @@ export fn cr_token_check(tok: string, prefix: string, alphabet: int32, nchars: i
   return true;
 }
 
-/// Entropy of a random part in whole bits, rounded down: base62
-/// nchars * 5954 / 1000 (log2 62 = 5.954), base32 5 * nchars. Any size from
-/// 1 to 256 characters can be asked, so callers can compute what a length
-/// gives before choosing it.
-/// in: alphabet, one of the CR_TOKEN_* selectors; nchars in 1..256
-/// returns: the bits, or -1 for an unknown alphabet or nchars outside 1..256
-/// owns: nothing
-/// thread: any thread (pure)
-/// example: cr_token_bits(CR_TOKEN_BASE62, 22) == 130
+/// Entropy of a random part in whole bits, rounded down (base62 5.954 bits per character, base32 5).
+/// returns: the bits, or -1 for an unknown alphabet or nchars outside 1..256.
 export fn cr_token_bits(alphabet: int32, nchars: int64) -> int64 {
   if (nchars < 1 || nchars > CR_TOKEN_MAX_CHARS) { return -1; }
   if (alphabet == CR_TOKEN_BASE62) { return nchars * 5954 / 1000; }
@@ -218,39 +126,16 @@ export fn cr_token_bits(alphabet: int32, nchars: int64) -> int64 {
   return -1;
 }
 
-/// SHA-256 of the whole token text (prefix included), for storing tokens at
-/// rest. ONLY for high-entropy tokens (>= 128 bits, see cr_token_bits): a
-/// leaked SHA-256 of such a token cannot be brute-forced. Low-entropy codes,
-/// such as 10-character recovery codes (~50 bits), must NOT be stored this
-/// way: store them with cr_code_hash instead, because a leaked SHA-256 of a
-/// ~50-bit code is brute-forceable.
-/// in: out; tok, the token text
-/// returns: CR_OK; CR_E_ARG for a null out. On error out is not written
-/// owns: nothing; the caller owns out
-/// thread: any thread (no shared state)
-/// example: var d: CrSha256; cr_token_hash(&d, tok);  // store d, not tok
+/// SHA-256 of the token text, for storing tokens of at least 128 bits only; store codes with cr_code_hash, since a short code is brute-forceable.
+/// returns: CR_OK; CR_E_ARG for a null out.
 export fn cr_token_hash(out: CrSha256*, tok: string) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   return cr_sha256(out, tok.chars, (int64)tok.length);
 }
 
-/// Generates a random human code (a recovery code): nchars characters from the
-/// Crockford base32 lowercase alphabet "0123456789abcdefghjkmnpqrstvwxyz"
-/// (uniform, no modulo bias), with a '-' between every `group` characters when
-/// group > 0, then a nul. For example nchars 10 and group 5 give "xxxxx-yyyyy".
-/// 10 or more characters are recommended (50 bits). The code is a secret
-/// until used: show it once, store only cr_code_hash of it.
-/// in: out writable for out_cap >= total + 1 bytes, where total = nchars +
-///   (nchars - 1) / group dashes (no dashes when group == 0); out_len;
-///   nchars in 8..32; group 0 (no dashes) or in 2..16
-/// returns: CR_OK and *out_len = total (the nul is not counted); CR_E_ARG
-///   (null out or out_len, nchars outside 8..32, group < 0, group == 1,
-///   group > 16); CR_E_SPACE if out_cap < total + 1 (nothing written);
-///   CR_E_INTERNAL if the kernel random source fails (out, out_cap bytes, is
-///   wiped). On error *out_len = 0
-/// owns: nothing; the caller owns out and must cr_wipe it when done
-/// thread: any thread (no shared state)
-/// example: var c: uint8[16]; var n: int64; cr_code_new(&c[0], 16, &n, 10, 5);  // "k3f9a-7mx2q"
+/// Generates a random code of nchars (8..32) Crockford base32 characters with a '-' every group characters (0 for none), then a nul.
+/// The code is a secret until used: show it once and store only cr_code_hash of it. Use 10 or more characters (50 bits).
+/// returns: CR_OK with *out_len = total length without the nul; CR_E_ARG (group 1 or above 16); CR_E_SPACE; CR_E_INTERNAL (out is wiped). On error *out_len = 0.
 export fn cr_code_new(out: uint8*, out_cap: int64, out_len: int64*, nchars: int64, group: int64) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
@@ -283,10 +168,7 @@ export fn cr_code_new(out: uint8*, out_cap: int64, out_len: int64*, nchars: int6
   return CR_OK;
 }
 
-// Maps one typed byte to its canonical code character: -1 for a byte to skip
-// ('-' and ' '), -2 for a byte that cannot be part of a code, otherwise the
-// canonical byte. ASCII A-Z becomes lowercase, then i and l become 1 and o
-// becomes 0; everything else must be in the alphabet (so u is refused).
+// Maps a typed byte to its code character: -1 to skip, -2 if it cannot be part of a code.
 fn cr_code_canon(c0: uint8) -> int32 {
   var c: int32 = (int32)c0;
   if (c == 45 || c == 32) { return -1; }
@@ -297,25 +179,14 @@ fn cr_code_canon(c0: uint8) -> int32 {
   return c;
 }
 
-/// Turns what a person typed into the canonical code: skips '-' and ' ',
-/// turns ASCII A-Z into lowercase, then reads i and l as 1 and o as 0 (the
-/// Crockford rules); every other byte, u included, must be in the alphabet
-/// "0123456789abcdefghjkmnpqrstvwxyz". The result is followed by a nul.
-/// in: out writable for out_cap >= normalized length + 1 bytes; out_len;
-///   input, the typed text
-/// returns: CR_OK and *out_len = the normalized length (8..32, the nul is not
-///   counted); CR_E_ARG (null out or out_len); CR_E_DECODE for a byte outside
-///   the rules or a normalized length outside 8..32; CR_E_SPACE if the
-///   normalized length + 1 > out_cap. On CR_E_DECODE and CR_E_SPACE out
-///   (out_cap bytes) is wiped; on every error *out_len = 0
-/// owns: nothing; the caller owns out (a code is a secret, wipe it when done)
-/// thread: any thread (no shared state)
-/// example: var c: uint8[40]; var n: int64; cr_code_normalize(&c[0], 40, &n, "ABCDE-I2345");  // "abcde12345"
+/// Normalizes typed text into the canonical code: skips '-' and ' ', lowercases, reads i and l as 1 and o as 0 (Crockford).
+/// out holds a secret code: the caller wipes it when done.
+/// returns: CR_OK with *out_len the normalized length (8..32, nul not counted); CR_E_DECODE for a bad byte or length; CR_E_SPACE; CR_E_ARG. On error out is wiped and *out_len = 0.
 export fn cr_code_normalize(out: uint8*, out_cap: int64, out_len: int64*, input: string) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
   if (out == 0) { return CR_E_ARG; }
-  // First pass: validate and count, so nothing is written for bad input.
+  // First pass validates and counts so nothing is written for bad input.
   var n: int64 = 0;
   var i: int64 = 0;
   while (i < (int64)input.length) {
@@ -350,24 +221,9 @@ export fn cr_code_normalize(out: uint8*, out_cap: int64, out_len: int64*, input:
   return CR_OK;
 }
 
-/// Hashes a human code for storage: out = HMAC-SHA256(pepper,
-/// "cryptex/code/v1" || normalized code), where the code is first normalized
-/// with cr_code_normalize (case, dashes, spaces and look-alike letters do not
-/// matter) and the 15-byte context string has no nul. This, not a plain
-/// SHA-256, is how recovery codes are stored: a code has only ~50 bits (10
-/// characters), so SHA-256 of it is brute-forceable from a leaked database.
-/// The pepper is a 32-byte server secret kept outside the database (config or
-/// environment) and never stored next to the tags. Store the tag; look a
-/// submitted code up by its tag (an equality lookup is fine, because the tag
-/// is useless without the pepper); delete the row once the code is used. 10 or
-/// more characters are recommended (50 bits).
-/// in: out; pepper, the 32-byte server secret; code, the code as typed
-/// returns: CR_OK; CR_E_ARG (null out or pepper); CR_E_DECODE (cr_code_normalize
-///   refuses the code). On error out is wiped
-/// owns: nothing; the caller owns out and pepper. The local buffer holding the
-///   normalized code and the HMAC state are wiped
-/// thread: any thread (no shared state)
-/// example: var tag: CrHmacSha256; cr_code_hash(&tag, &pepper, typed);  // WHERE tag = ?
+/// Hashes a code for storage: HMAC-SHA256(pepper, "cryptex/code/v1" || normalized code); the pepper is a 32-byte secret kept outside the database.
+/// A plain SHA-256 of a code is brute-forceable from a leaked database. Keep the pepper outside the database, never beside the tags.
+/// returns: CR_OK; CR_E_ARG; CR_E_DECODE if cr_code_normalize refuses the code. On error out is wiped.
 export fn cr_code_hash(out: CrHmacSha256*, pepper: CrKey32*, code: string) -> int32 {
   if (out == 0 || pepper == 0) { return CR_E_ARG; }
   var buf: uint8[33];

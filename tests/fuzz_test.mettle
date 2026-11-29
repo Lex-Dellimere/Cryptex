@@ -1,19 +1,4 @@
-// Hostile-input fuzzing of the public API. Nothing may crash, hang or read out of
-// bounds, and every check must fail closed.
-//
-// Inputs come from a fixed-seed SplitMix64 generator, so every run is the same.
-// Per target there are three kinds of input: fully random bytes, a valid input made
-// by the library with 1 to 4 random edits (flips, cuts, extensions), and structured
-// junk (DER with odd tags and lengths, text from the expected alphabet plus a few
-// bad characters, low-order curve points). Expected results come from small reference
-// decoders and checkers in this file, or from the fact that a changed valid input
-// must be refused.
-//
-// Memory safety does not depend on the compiler's bounds checks. Every input is copied
-// to the end of its own page with an unmapped page right after it, and every output
-// buffer ends at the end of a page too, so a read or write one byte past the end
-// faults. A canary run in front of each output catches writes before its start, and
-// every failing decrypt or decode must leave its output buffer wiped.
+// Hostile-input fuzzing of the public API with a fixed-seed generator, so every run repeats.
 import "std/mem";
 import "std/conv";
 import "std/io";
@@ -40,8 +25,6 @@ var g_gbase: int64 = 0;
 var g_gnext: int64 = 0;
 var g_obase: int64 = 0;
 var g_shown: int32 = 0;
-
-// ---- generator, buffers, mutation -----------------------------------------
 
 fn rnd() -> uint64 {
   g_rs = g_rs + 11400714819323198485;
@@ -105,7 +88,6 @@ fn gal(n: int64) -> uint8* {
 fn gfree(p: uint8*) {
 }
 
-// A guarded copy of n bytes.
 fn dup(p: uint8*, n: int64) -> uint8* {
   var q: uint8* = gal(n);
   cp(q, p, n);
@@ -237,8 +219,6 @@ fn report(name: string, tried: int64) {
   println("fuzz " + name + ": {tried} inputs");
 }
 
-// ---- encode ---------------------------------------------------------------
-
 fn hex_val(c: uint8) -> int32 {
   if (c >= 48 && c <= 57) { return (int32)c - 48; }
   if (c >= 97 && c <= 102) { return (int32)c - 87; }
@@ -367,8 +347,6 @@ fn fuzz_encode() {
   }
   report("encode", tried);
 }
-
-// ---- recipes: signed values -----------------------------------------------
 
 var g_keys: CrKey32[8];
 var g_sbuf: uint8[600];
@@ -665,8 +643,6 @@ fn fuzz_signed_until() {
   report("signed_until", tried);
 }
 
-// ---- recipes: tokens and codes --------------------------------------------
-
 var g_a62: string = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 var g_a32: string = "0123456789abcdefghjkmnpqrstvwxyz";
 var g_pre: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -903,8 +879,6 @@ fn fuzz_code() {
   }
   report("code", tried);
 }
-
-// ---- recipes: TOTP ---------------------------------------------------------
 
 fn totp_hit(code: uint8*, clen: int64, secret: uint8*, n: int64, step: int64, period: int32, digits: int32) -> bool {
   if (clen != (int64)digits) { return false; }
@@ -1182,8 +1156,6 @@ fn fuzz_totp_text() {
   report("totp_text", tried);
 }
 
-// ---- recipes: seal / open ---------------------------------------------------
-
 fn open_fail(label: string, rc: int32, ol: int64, cap: int64, p: uint8*, n: int64) {
   chk(label, rc == CR_E_VERIFY && ol == 0 && out_zero(cap) && can_ok(cap), p, n);
 }
@@ -1282,8 +1254,6 @@ fn fuzz_seal() {
   }
   report("seal", tried);
 }
-
-// ---- password ---------------------------------------------------------------
 
 var g_pwtxt: uint8[200];
 
@@ -1512,8 +1482,6 @@ fn fuzz_pwhash() {
   report("pwhash", tried);
 }
 
-// ---- aead -------------------------------------------------------------------
-
 var g_k32: CrKey32;
 var g_n24: CrNonce24;
 var g_n12: CrNonce12;
@@ -1687,8 +1655,6 @@ fn fuzz_aead() {
   report("aead", tried);
 }
 
-// ---- ecc: X25519 and Ed25519 ---------------------------------------------------
-
 fn fuzz_x25519() {
   var tried: int64 = 0;
   var r: int64 = 0;
@@ -1842,8 +1808,6 @@ fn fuzz_ed25519() {
   }
   report("ed25519", tried);
 }
-
-// ---- ecc: P-256 and P-384 -----------------------------------------------------
 
 struct EcFx {
   sk: uint8[48];
@@ -2265,8 +2229,6 @@ fn fuzz_ecdsa(curve: int64) {
   if (curve == 256) { report("p256_ecdsa", tried); } else { report("p384_ecdsa", tried); }
 }
 
-// ---- rsa ------------------------------------------------------------------------------
-
 struct RsaFx {
   hash: int32;
   n: uint8[520];
@@ -2446,8 +2408,6 @@ fn fuzz_rsa_random(pss: bool) {
   }
   if (pss) { report("rsa_pss_random_key", tried); } else { report("rsa_pkcs1_random_key", tried); }
 }
-
-// ---- kdf ------------------------------------------------------------------------------------
 
 fn hk(which: int64, out: uint8*, outlen: int64, salt: uint8*, sl: int64, ikm: uint8*, il: int64, info: uint8*, infl: int64) -> int32 {
   if (which == 256) { return cr_hkdf_sha256(out, outlen, salt, sl, ikm, il, info, infl); }

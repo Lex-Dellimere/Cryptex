@@ -1,7 +1,4 @@
-// Ed25519 against every libsodium-generated row of vec_ed25519.mettle
-// (seed | pk | msg | sig): the seed gives pk, signing gives sig, verifying
-// accepts it, and one flipped bit in the message, signature or public key,
-// or a non-canonical S (S + L), is rejected.
+// Ed25519 checks against the libsodium rows in vec_ed25519.mettle, with bit flips and non-canonical S rejected.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_ed25519";
@@ -39,18 +36,15 @@ fn main() -> int32 {
     tc_hex_eq(label + " signature", &sig.b[0], 64, tc_field(row, 3));
     tc_ok(label + " verify", cr_ed25519_verify(&want, &msg[0], n, &want_pk));
 
-    // One flipped bit in the message.
     if (n > 0) {
       for i in 0..n { bmsg[i] = msg[i]; }
       var at: int64 = (int64)r % n;
       bmsg[at] = bmsg[at] ^ (uint8)(1 << (r % 8));
       tc_ok(label + " flipped message rejected", !cr_ed25519_verify(&want, &bmsg[0], n, &want_pk));
     }
-    // One flipped bit in the signature (R part and S part alternate).
     for i in 0..64 { bad.b[i] = want.b[i]; }
     bad.b[(r * 7) % 64] = bad.b[(r * 7) % 64] ^ (uint8)(1 << ((r * 3) % 8));
     tc_ok(label + " flipped signature rejected", !cr_ed25519_verify(&bad, &msg[0], n, &want_pk));
-    // One flipped bit in the public key.
     for i in 0..32 { bad_pk.b[i] = want_pk.b[i]; }
     bad_pk.b[(r * 5) % 32] = bad_pk.b[(r * 5) % 32] ^ (uint8)(1 << ((r * 3 + 1) % 8));
     tc_ok(label + " flipped public key rejected", !cr_ed25519_verify(&want, &msg[0], n, &bad_pk));

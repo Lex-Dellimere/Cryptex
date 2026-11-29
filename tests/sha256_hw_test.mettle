@@ -1,6 +1,4 @@
-// The SHA-NI SHA-256 path against the portable compression: 0 to 20 blocks
-// of patterned data from several chaining values, and data at odd offsets.
-// Skipped when the CPU has no SHA-NI.
+// SHA-NI SHA-256 against the portable compression. Skipped when the CPU lacks SHA-NI.
 import "cryptex/hash/sha2";
 import "cryptex/core/util";
 import "tcheck";

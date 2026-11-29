@@ -1,18 +1,4 @@
-// SHA-256, SHA-384 and SHA-512 (FIPS 180-4) in pure Mettle: the incremental
-// engines behind cr_sha256, cr_sha384, cr_sha512 and the HMAC functions. Internal module (crx_
-// prefix): callers have already validated their arguments, these functions
-// do not. Words are loaded and stored big-endian with explicit shifts, all
-// arithmetic is on unsigned types and no index or branch depends on the
-// data, so the code is constant time for secret input.
-//
-// SHA-384 is SHA-512 with other initial values and the output cut to 48
-// bytes; it shares the SHA-512 compression.
-//
-// On x86-64 CPUs with SHA-NI, SHA-256 blocks go through
-// sha256_hw_x86_64.mettle instead; the output is the same.
-//
-// The SHA-512 round constants are stored as 32-bit halves (high, low) and
-// joined when used, because Mettle integer literals are 32-bit.
+// SHA-256, SHA-384 and SHA-512 (FIPS 180-4), internal and constant time; callers validate arguments.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -43,6 +29,7 @@ var g_crx_h256: uint32[8] = [
   (uint32)0x510e527f, (uint32)0x9b05688c, (uint32)0x1f83d9ab, (uint32)0x5be0cd19
 ];
 
+// SHA-512 constants are stored as (high, low) 32-bit halves because Mettle integer literals are 32-bit.
 var g_crx_k512: uint32[160] = [
   (uint32)0x428a2f98, (uint32)0xd728ae22, (uint32)0x71374491, (uint32)0x23ef65cd,
   (uint32)0xb5c0fbcf, (uint32)0xec4d3b2f, (uint32)0xe9b5dba5, (uint32)0x8189dbbc,
@@ -100,7 +87,7 @@ var g_crx_h512: uint32[16] = [
   (uint32)0x1f83d9ab, (uint32)0xfb41bd6b, (uint32)0x5be0cd19, (uint32)0x137e2179
 ];
 
-/// internal: SHA-256 running state (chaining value, partial block, byte count).
+/// internal: SHA-256 running state.
 export struct CrxSha256 {
   h: uint32[8];
   buf: uint8[64];
@@ -108,7 +95,7 @@ export struct CrxSha256 {
   total: uint64;
 }
 
-/// internal: SHA-512 running state (chaining value, partial block, byte count).
+/// internal: SHA-512 running state.
 export struct CrxSha512 {
   h: uint64[8];
   buf: uint8[128];
@@ -116,7 +103,7 @@ export struct CrxSha512 {
   total: uint64;
 }
 
-/// internal: SHA-384 running state (same layout as CrxSha512, which it shares).
+/// internal: SHA-384 running state; same layout as CrxSha512.
 export struct CrxSha384 {
   h: uint64[8];
   buf: uint8[128];
@@ -152,9 +139,7 @@ fn crx_store64be(p: uint8*, v: uint64) {
   crx_store32be(&p[4], (uint32)v);
 }
 
-// One 64-byte block.
-/// internal: the portable SHA-256 compression of one 64-byte block (also
-/// used by the tests to check the SHA-NI path).
+/// internal: portable SHA-256 compression of one block, also used by tests to check the SHA-NI path.
 export fn crx_sha256_block_sw(s: CrxSha256*, blk: uint8*) {
   var w: uint32[64];
   for i in 0..16 {
@@ -202,7 +187,6 @@ export fn crx_sha256_block_sw(s: CrxSha256*, blk: uint8*) {
   cr_wipe((uint8*)&w[0], 256);
 }
 
-// One 128-byte block.
 fn crx_sha512_block(s: CrxSha512*, blk: uint8*) {
   var w: uint64[80];
   for i in 0..16 {

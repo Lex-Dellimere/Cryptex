@@ -1,6 +1,5 @@
-// XChaCha20-Poly1305-IETF: draft-irtf-cfrg-xchacha-03 Appendix A.3.1, plus
-// fail-closed decryption (tampering, wrong ad/nonce/key, truncation,
-// capacity) and in-place round trips.
+// XChaCha20-Poly1305 tests: draft-irtf-cfrg-xchacha-03 A.3.1 and fail-closed cases.
+
 import "cryptex/cryptex";
 import "tcheck";
 
@@ -53,7 +52,6 @@ fn main() -> int32 {
   tc_rc("neg ad len", cr_aead_encrypt(&out[0], 160, &olen, pt.chars, mlen, &ad[0], -1, &nonce, &key), CR_E_ARG);
   tc_rc("decrypt still ok after failures", cr_aead_decrypt(&out[0], 160, &olen, &ct[0], clen, &ad[0], 12, &nonce, &key), CR_OK);
 
-  // Random key and nonce, in place, empty message.
   var k2: CrKey32;
   var n2: CrNonce24;
   var n3: CrNonce24;

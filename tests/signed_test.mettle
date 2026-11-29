@@ -1,6 +1,4 @@
-// Signed values: four independently computed vectors (Python hmac), verify
-// with key rotation, purpose separation, tampering, malformed input,
-// capacity and argument checks.
+// Signed values: vectors computed with Python hmac, key rotation, tampering, expiry and argument checks.
 import "std/mem";
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -107,16 +105,13 @@ fn main() -> int32 {
   // The value is a view into the signed string.
   tc_ok("value borrows", (uint64)v.chars == (uint64)v1.chars);
 
-  // Purpose separation.
   verify_fail("wrong purpose", &keys[0], 1, "unsubscribe", v1);
   verify_fail("v3 as remember", &keys[0], 1, "remember", v3);
   verify_fail("prefix purpose", &keys[0], 1, "rememb", v1);
 
-  // Tampering: one value char, one SIG char.
   verify_fail("value flipped", &keys[0], 1, "remember", "user:43.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
   verify_fail("sig flipped", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHF");
   verify_fail("sig first flipped", &keys[0], 1, "remember", "user:42.NZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
-  // Malformed: truncated, '.' replaced, '=' in SIG, too short, empty.
   verify_fail("truncated", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH");
   verify_fail("dot replaced", &keys[0], 1, "remember", "user:42_MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
   verify_fail("sig with =", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH=");
@@ -138,7 +133,6 @@ fn main() -> int32 {
   tc_ok("cap short len 0", n == 0);
   tc_ok("cap short untouched", buf[0] == 7 && buf[50] == 7);
 
-  // Argument checks for sign.
   tc_rc("sign null out_len", cr_signed_sign(&buf[0], 64, 0, &keys[0], "remember", "a"), CR_E_ARG);
   n = 9;
   tc_rc("sign null out", cr_signed_sign(0, 64, &n, &keys[0], "remember", "a"), CR_E_ARG);
@@ -174,7 +168,6 @@ fn main() -> int32 {
   free(p255);
   free(p256);
 
-  // Argument checks for verify.
   var vv: string = "x";
   var ki: int32 = 55;
   tc_rc("verify nkeys 0", cr_signed_verify(&vv, &ki, &keys[0], 0, "remember", v1), CR_E_ARG);
@@ -202,7 +195,6 @@ fn main() -> int32 {
   tc_rc("sign with key 7", cr_signed_sign(&sv8[0], 64, &n8, &many[7], "remember", "u"), CR_OK);
   verify_ok("key 7 of 8", &many[0], 8, "remember", str_from_bytes((cstring)&sv8[0], n8), "u", 7);
 
-  // ---- Expiring form "value.EXP.SIG" ----
   var u1: string = "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU";
   var u2: string = "user:42.000000006955b900.vhOa0QWBr79j5-3WDuLR8lDUilZ2pXr2W7joKm7zSbg";
   var u3: string = ".0000000000000000.3EAEgMQTrtJR3MQd68Q4EFAXcGHbEQkuyVS2WAeHv7Y";
@@ -247,7 +239,6 @@ fn main() -> int32 {
   until_err("wrong purpose, expired", &keys[0], 1, "other", u1, exp0 + 1000, CR_E_VERIFY);
   until_err("wrong key, expired", &keys[1], 1, "confirm-email", u1, exp0 + 1000, CR_E_VERIFY);
 
-  // Malformed.
   until_err("until empty input", &keys[0], 1, "confirm-email", "", 0, CR_E_VERIFY);
   until_err("until too short", &keys[0], 1, "confirm-email", ".000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE", 0, CR_E_VERIFY);
   until_err("until first dot replaced", &keys[0], 1, "confirm-email", "user:42_000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
@@ -258,7 +249,6 @@ fn main() -> int32 {
   until_err("until exp 15 digits", &keys[0], 1, "confirm-email", "user:42.00000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
   until_err("until exp 17 digits", &keys[0], 1, "confirm-email", "user:42.0000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
 
-  // Domain separation between the plain and the expiring form.
   until_err("plain form as until", &keys[0], 1, "remember", v1, 0, CR_E_VERIFY);
   until_err("plain v4 as until", &keys[0], 1, "remember", v4, 0, CR_E_VERIFY);
   verify_fail("until form as plain", &keys[0], 1, "confirm-email", u1);
@@ -280,7 +270,6 @@ fn main() -> int32 {
   tc_ok("until cap short untouched", ubuf[0] == 7 && ubuf[67] == 7);
   tc_rc("until cap negative", cr_signed_sign_until(&ubuf[0], -1, &un, &keys[0], "confirm-email", "", exp0), CR_E_SPACE);
 
-  // Argument checks for sign_until.
   tc_rc("until sign null out_len", cr_signed_sign_until(&ubuf[0], 96, 0, &keys[0], "confirm-email", "a", exp0), CR_E_ARG);
   un = 9;
   tc_rc("until sign null out", cr_signed_sign_until(0, 96, &un, &keys[0], "confirm-email", "a", exp0), CR_E_ARG);
@@ -296,7 +285,6 @@ fn main() -> int32 {
   tc_rc("until sign expires -1", cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], "confirm-email", "a", -1), CR_E_ARG);
   tc_ok("until sign expires -1 len 0", un == 0 && ubuf[0] == 7);
 
-  // Purpose length 255/256 for the expiring form.
   var q255: uint8* = (uint8*)malloc(256);
   var q256: uint8* = (uint8*)malloc(257);
   tc_fill(q255, 255, 112);
@@ -320,7 +308,6 @@ fn main() -> int32 {
   free(q255);
   free(q256);
 
-  // Argument checks for verify_until.
   var uvv: string = "x";
   var uki: int32 = 55;
   tc_rc("until verify nkeys 0", cr_signed_verify_until(&uvv, &uki, &keys[0], 0, "confirm-email", u1, 0), CR_E_ARG);

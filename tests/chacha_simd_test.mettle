@@ -1,8 +1,4 @@
-// The SIMD ChaCha20 paths (SSSE3, AVX2 four and eight blocks) against the scalar block
-// function: every block count up to 40, counters that wrap past 2^32, in
-// place and out of place. Then crx_chacha20_xor for every length up to 1100
-// against a byte-by-byte scalar build of the same stream. Paths the CPU
-// lacks are skipped.
+// SIMD ChaCha20 paths against the scalar block function, and crx_chacha20_xor against a byte-wise reference.
 import "cryptex/cipher/chacha";
 import "cryptex/core/util";
 import "tcheck";

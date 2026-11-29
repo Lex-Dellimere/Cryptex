@@ -1,5 +1,4 @@
-// hex and base64url (RFC 4648 section 10 vectors, URL alphabet, no padding):
-// known values, round trips over every length 0..64, strict rejection.
+// hex and base64url: RFC 4648 section 10 vectors, round trips and strict rejection.
 import "std/conv";
 import "cryptex/cryptex";
 import "tcheck";
@@ -32,7 +31,6 @@ fn hex_bad(label: string, text: string) {
 }
 
 fn main() -> int32 {
-  // hex
   var raw: uint8[4] = [0, 1, 171, 255];
   var hx: uint8[16];
   var hn: int64 = 0;
@@ -54,7 +52,6 @@ fn main() -> int32 {
   hex_bad("hex colon", "00:a");
   hex_bad("hex 0x prefix", "0x00");
 
-  // base64url, RFC 4648 section 10
   b64_is("b64 empty", "", "");
   b64_is("b64 f", "f", "Zg");
   b64_is("b64 fo", "fo", "Zm8");
@@ -80,7 +77,6 @@ fn main() -> int32 {
   var foo: string = "Zm9vYg";
   tc_rc("b64 decode space", cr_base64url_decode(&sb[0], 2, &sn, foo.chars, 6), CR_E_SPACE);
 
-  // Round trips of random data, every length 0..64.
   var all_ok: bool = true;
   for n in 0..65 {
     var src: uint8[64];

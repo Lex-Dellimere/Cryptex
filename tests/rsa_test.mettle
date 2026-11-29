@@ -1,15 +1,7 @@
-// RSA signature verification (RFC 8017): RSASSA-PKCS1-v1_5 and RSASSA-PSS.
-// NIST CAVP SigVer15 and SigVerPSS rows (tests/vectors/vec_cavp_rsa_15,
-// vec_cavp_rsa_pss; 2048 and 3072 bit keys) and Wycheproof rows
-// (tests/vectors/vec_wp_rsa_pkcs1_*, vec_wp_rsa_pss_*; 2048, 3072 and 4096
-// bit keys). The verdict must be true exactly for the "v" rows.
-//
+// RSA signature verification (RFC 8017): PKCS#1 v1.5 and PSS against CAVP SigVer and Wycheproof rows.
+
 // Row format, hex fields joined by '|':
 //   hash (256, 384 or 512) | n | e | message | signature | v-or-i
-//
-// Besides the rows: a derived 1024 bit key, a signature one byte short, bad
-// hash ids, leading zero bytes in the key, even keys, bad exponents, null
-// arguments, and the release time of one verification at 2048 and 4096 bits.
 import "cryptex/rsa/rsa";
 import "cryptex/hash/hash";
 import "tcheck";
@@ -191,7 +183,6 @@ fn edges(label: string, row: string, pss: bool) {
   z.el = c.el + 2;
   tc_ok(label + " key with leading zero bytes", verify(&z, pss));
 
-  // An even modulus.
   var ev: RsaCase = c;
   ev.n[c.nl - 1] = c.n[c.nl - 1] ^ 1;
   tc_ok(label + " even modulus", !verify(&ev, pss));
@@ -252,7 +243,6 @@ fn edges(label: string, row: string, pss: bool) {
     tc_ok(label + " key over 4096 bits", !verify(&g, pss));
   }
 
-  // Null pointers and negative lengths.
   if (pss) {
     tc_ok(label + " null signature", !cr_rsa_verify_pss(0, c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
     tc_ok(label + " null modulus", !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, 0, c.nl, &c.e[0], c.el));

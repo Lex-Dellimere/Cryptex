@@ -1,50 +1,31 @@
-// Time-based and counter-based one-time passwords for two-factor sign-in:
-// HOTP (RFC 4226), TOTP (RFC 6238), the base32 text people type or scan
-// (RFC 4648) and the otpauth:// provisioning URI that authenticator apps
-// import (as a QR code). Pure Mettle on top of an internal HMAC-SHA1, which
-// is what every authenticator app speaks; plain SHA-1 is not exposed.
-//
-// Secret handling is constant time in the data: the secret and the code
-// derived from it never steer a branch, index or division (the dynamic
-// truncation, the modulo and the digit formatting use masks and
-// multiplications). Branches depend on lengths, steps and the public
-// separators of pasted text only.
+// HOTP (RFC 4226), TOTP (RFC 6238), base32 (RFC 4648) and otpauth:// URIs; secret data never steers a branch or index.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
 import "cryptex/hash/sha1";
 
-/// CR_TOTP_SECRET_BYTES: the recommended size of an authenticator secret, in
-/// bytes (160 bits, the HMAC-SHA1 output size; RFC 4226 requires at least
-/// 16). Generate one with cr_random_bytes.
-/// in: -
-/// returns: 20
-/// owns: nothing
-/// thread: constant
-/// example: var sec: uint8[20]; cr_random_bytes(&sec[0], CR_TOTP_SECRET_BYTES);
+/// The recommended authenticator secret size in bytes (160 bits; RFC 4226 requires at least 16).
 export const CR_TOTP_SECRET_BYTES: int64 = 20;
 
-// Largest secret the base32 functions accept (keeps 8n + 4 far from overflow).
+// Largest secret the base32 functions accept.
 const CR_TOTP_MAX: int64 = 1099511627775;
 
-// All-ones (-1) if lo <= c <= hi, else 0. Arithmetic only (see encode.mettle).
+// All-ones if lo <= c <= hi, else 0; arithmetic only.
 fn totp_in(c: int32, lo: int32, hi: int32) -> int32 {
   return ~((c - lo) >> 31) & ((c - hi - 1) >> 31);
 }
 
-// All-ones if x >= k, else 0 (small values).
+// All-ones if x >= k, else 0.
 fn totp_ge(x: int32, k: int32) -> int32 {
   return ~((x - k) >> 31);
 }
 
-// Base32 character for a 5-bit value x in 0..31: 'A'..'Z' then '2'..'7'.
 fn totp_b32_char(x: int32) -> uint8 {
   return (uint8)(x + 65 + (totp_ge(x, 26) & -41));
 }
 
-// Base32 value of c (either case) in the low bits; *bad gets all-ones OR-ed
-// in when c is outside the alphabet.
+// Base32 value of c (either case); *bad gets all-ones OR-ed in when c is outside the alphabet.
 fn totp_b32_val(c: int32, bad: int32*) -> int32 {
   var up: int32 = totp_in(c, 65, 90);
   var lo: int32 = totp_in(c, 97, 122);
@@ -53,8 +34,7 @@ fn totp_b32_val(c: int32, bad: int32*) -> int32 {
   return (up & (c - 65)) | (lo & (c - 97)) | (dg & (c - 24));
 }
 
-// v mod d for v < 2^31 and a public d, by shift and conditional subtract
-// (no division instruction, no branch on v).
+// v mod d for v < 2^31 and a public d, by shift and conditional subtract (constant time in v).
 fn totp_mod(v: uint32, d: uint32) -> uint32 {
   var r: uint64 = 0;
   var dd: uint64 = (uint64)d;
@@ -75,8 +55,7 @@ fn totp_hotp(secret: uint8*, n: int64, counter: uint64, digits: int32) -> uint32
   }
   var mac: uint8[20];
   crx_hmac_sha1(&mac[0], secret, n, &ctr[0], 8);
-  // Dynamic truncation: the offset is secret, so every candidate word is read
-  // and the right one is selected with a mask.
+  // The offset is secret, so every candidate word is read and a mask selects one.
   var off: uint32 = (uint32)(mac[19] & 15);
   var word: uint32 = 0;
   for j in 0..16 {
@@ -95,8 +74,7 @@ fn totp_hotp(secret: uint8*, n: int64, counter: uint64, digits: int32) -> uint32
   return code;
 }
 
-// Writes v (< 10^digits) as exactly `digits` ASCII digits with leading
-// zeros. Division by ten is a multiplication by its reciprocal.
+// Writes v (< 10^digits) as exactly `digits` digits; divides by ten with a reciprocal multiply.
 fn totp_format(out: uint8*, v: uint32, digits: int32) {
   var x: uint32 = v;
   var i: int32 = digits;
@@ -108,18 +86,8 @@ fn totp_format(out: uint8*, v: uint32, digits: int32) {
   }
 }
 
-/// Computes an HMAC-based one-time password (HOTP, RFC 4226 section 5):
-/// HMAC-SHA1 of the 8-byte big-endian counter under the secret, dynamic
-/// truncation, then the result modulo 10^digits.
-/// in: out; secret readable for n bytes, 1 <= n <= 64 (CR_TOTP_SECRET_BYTES
-///   recommended; RFC 4226 requires at least 16); counter; digits 6, 7 or 8
-/// returns: CR_OK and *out = the code as a number (format it with leading
-///   zeros to `digits` digits); CR_E_ARG for a null pointer, n outside
-///   1..64 or digits outside 6..8 (*out = 0 when out is not null)
-/// owns: nothing; the secret stays the caller's, internal temporaries are
-///   wiped
-/// thread: any thread (no shared state)
-/// example: var code: uint32; cr_hotp(&code, &sec[0], 20, counter, 6);
+/// Computes an HOTP (RFC 4226 section 5) with 6, 7 or 8 digits; the secret is 1..64 bytes (16 or more recommended).
+/// returns: CR_OK with *out the code as a number (format with leading zeros); CR_E_ARG for a null pointer or argument out of range.
 export fn cr_hotp(out: uint32*, secret: uint8*, n: int64, counter: uint64, digits: int32) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   *out = 0;
@@ -128,17 +96,8 @@ export fn cr_hotp(out: uint32*, secret: uint8*, n: int64, counter: uint64, digit
   return CR_OK;
 }
 
-/// Computes a time-based one-time password (TOTP, RFC 6238 with HMAC-SHA1):
-/// the HOTP of the counter floor(unix_time / period).
-/// in: out; secret readable for n bytes, 1 <= n <= 64; unix_time >= 0 (seconds
-///   since 1970-01-01 UTC); period 1..300 seconds (30 is what authenticator
-///   apps use); digits 6, 7 or 8 (6 is what authenticator apps use)
-/// returns: CR_OK and *out = the code as a number (format it with leading
-///   zeros to `digits` digits); CR_E_ARG for any argument outside these
-///   ranges or a null pointer (*out = 0 when out is not null)
-/// owns: nothing; internal temporaries are wiped
-/// thread: any thread (no shared state)
-/// example: var code: uint32; cr_totp(&code, &sec[0], 20, now, 30, 6);
+/// Computes a TOTP (RFC 6238, HMAC-SHA1): the HOTP of floor(unix_time / period); unix_time in seconds, period 1..300.
+/// returns: CR_OK with *out the code as a number (format with leading zeros); CR_E_ARG for a null pointer or argument out of range.
 export fn cr_totp(out: uint32*, secret: uint8*, n: int64, unix_time: int64, period: int32, digits: int32) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   *out = 0;
@@ -146,26 +105,9 @@ export fn cr_totp(out: uint32*, secret: uint8*, n: int64, unix_time: int64, peri
   return cr_hotp(out, secret, n, (uint64)(unix_time / (int64)period), digits);
 }
 
-/// Checks a code a user typed against the codes for the time steps from
-/// window steps before to window steps after the current one (to tolerate
-/// clock drift and typing delay). The code for every step in the range is
-/// computed and compared with cr_equal, with no early exit, so timing does
-/// not reveal which step (if any) matched.
-/// REPLAY: a code stays valid for its whole step, so the caller must keep the
-/// last accepted step per user and reject a matched step <= that one (store
-/// the new step when a code is accepted), or one code can be used twice.
-/// Throttle failed attempts too; six digits are guessable.
-/// in: code, exactly `digits` ASCII digits '0'..'9'; secret readable for n
-///   bytes, 1 <= n <= 64; unix_time >= 0; period 1..300; digits 6..8;
-///   window 0..10 steps on each side; matched_step, where the matching step
-///   number (unix_time / period + offset) goes (may be 0)
-/// returns: true if the code matches one of the steps; false otherwise and
-///   for any invalid argument or a code that is not `digits` ASCII digits
-///   (it fails closed). *matched_step = the step that matched, else -1
-///   (when matched_step is not null)
-/// owns: nothing; internal temporaries are wiped
-/// thread: any thread (no shared state)
-/// example: var step: int64; if (cr_totp_verify(typed, &sec[0], 20, now, 30, 6, 1, &step) && step > last_step) { accept(step); }
+/// Checks a typed code against the steps from window before to window after the current one, in constant time with no early exit.
+/// A code stays valid for its whole step: keep the last accepted step per user and reject a matched step <= it. Throttle failed attempts.
+/// returns: true on a match, with *matched_step set to the step (else -1); false for a bad code or any invalid argument.
 export fn cr_totp_verify(code: string, secret: uint8*, n: int64, unix_time: int64, period: int32, digits: int32, window: int32, matched_step: int64*) -> bool {
   if (matched_step != 0) { *matched_step = -1; }
   if (secret == 0 || n < 1 || n > 64 || digits < 6 || digits > 8) { return false; }
@@ -199,19 +141,9 @@ export fn cr_totp_verify(code: string, secret: uint8*, n: int64, unix_time: int6
   return found != 0;
 }
 
-/// Writes a secret as RFC 4648 base32 (alphabet A-Z 2-7, uppercase, no
-/// padding), the text authenticator apps accept and show. Capacity needed:
-/// (8n + 4) / 5 + 1 bytes (the text plus a nul).
-/// in: out writable for out_cap bytes; out_len; secret readable for n bytes,
-///   n >= 0
-/// returns: CR_OK and *out_len = the text length (a nul follows it);
-///   CR_E_ARG (null out or out_len, null secret with n > 0, n < 0 or
-///   absurdly large); CR_E_SPACE if out_cap < (8n + 4) / 5 + 1 (nothing
-///   written). On error *out_len = 0
-/// owns: nothing; the caller owns out (it holds the secret: wipe it with
-///   cr_wipe when done)
-/// thread: any thread (no shared state)
-/// example: var t: uint8[33]; var tl: int64; cr_totp_secret_text(&t[0], 33, &tl, &sec[0], 20);
+/// Writes a secret as RFC 4648 base32 (A-Z 2-7, no padding) plus a nul; out_cap must be at least (8n + 4) / 5 + 1.
+/// out holds the secret: the caller wipes it when done.
+/// returns: CR_OK with *out_len = text length (nul not counted); CR_E_ARG; CR_E_SPACE. On error *out_len = 0.
 export fn cr_totp_secret_text(out: uint8*, out_cap: int64, out_len: int64*, secret: uint8*, n: int64) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
@@ -243,30 +175,14 @@ export fn cr_totp_secret_text(out: uint8*, out_cap: int64, out_len: int64*, secr
   return CR_OK;
 }
 
-/// Reads the base32 text people paste or type into a secret: accepts
-/// lowercase, skips spaces and '-' (so "jbsw y3dp-ehpk 3pxp" works) and
-/// rejects everything else, including '=' padding. The text must be
-/// canonical: a last group of 1, 3 or 6 characters, or non-zero trailing
-/// bits, is refused. The spaces and '-' are the only characters whose
-/// position is treated as public.
-/// in: out writable for out_cap bytes; out_len; text (not necessarily nul
-///   terminated)
-/// returns: CR_OK and *out_len = the decoded length (5 bytes per 8
-///   characters); CR_E_DECODE for a bad character, bad group length or
-///   non-zero trailing bits; CR_E_SPACE if out_cap is smaller than the
-///   decoded length; CR_E_ARG (null out or out_len, null text with length
-///   > 0, negative out_cap). On error *out_len = 0 and out's first out_cap
-///   bytes are wiped
-/// owns: nothing; the caller owns out (a secret: wipe it with cr_wipe when
-///   done)
-/// thread: any thread (no shared state)
-/// example: var sec: uint8[64]; var sl: int64; cr_totp_secret_from_text(&sec[0], 64, &sl, typed);
+/// Reads base32 text (any case, skipping spaces and '-', no '=' padding) into a secret; the text must be canonical.
+/// out is the secret: the caller wipes it when done.
+/// returns: CR_OK with *out_len the decoded length; CR_E_DECODE (bad character, group length or trailing bits); CR_E_SPACE; CR_E_ARG. On error *out_len = 0 and out is wiped.
 export fn cr_totp_secret_from_text(out: uint8*, out_cap: int64, out_len: int64*, text: string) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
   var n: int64 = (int64)text.length;
   if (out == 0 || out_cap < 0 || n > CR_TOTP_MAX || (text.chars == 0 && n > 0)) { return CR_E_ARG; }
-  // Count the characters that are not separators.
   var m: int64 = 0;
   var i: int64 = 0;
   while (i < n) {
@@ -304,7 +220,6 @@ export fn cr_totp_secret_from_text(out: uint8*, out_cap: int64, out_len: int64*,
     }
     acc = acc & (((uint32)1 << bits) - 1);
   }
-  // The 0..4 leftover bits must be zero.
   bad = bad | (int32)acc;
   cr_wipe((uint8*)&acc, 4);
   if (bad != 0) {
@@ -315,7 +230,6 @@ export fn cr_totp_secret_from_text(out: uint8*, out_cap: int64, out_len: int64*,
   return CR_OK;
 }
 
-// True for A-Z a-z 0-9 - . _ ~ (the bytes percent-encoding leaves alone).
 fn totp_unreserved(c: uint8) -> bool {
   if (c >= 65 && c <= 90) { return true; }
   if (c >= 97 && c <= 122) { return true; }
@@ -323,7 +237,6 @@ fn totp_unreserved(c: uint8) -> bool {
   return c == 45 || c == 46 || c == 95 || c == 126;
 }
 
-// Length of s after percent-encoding.
 fn totp_enc_len(s: string) -> int64 {
   var len: int64 = 0;
   var i: int64 = 0;
@@ -334,7 +247,6 @@ fn totp_enc_len(s: string) -> int64 {
   return len;
 }
 
-// Appends raw bytes; returns the new position.
 fn totp_put(out: uint8*, pos: int64, s: string) -> int64 {
   var i: int64 = 0;
   while (i < (int64)s.length) {
@@ -344,7 +256,6 @@ fn totp_put(out: uint8*, pos: int64, s: string) -> int64 {
   return pos + (int64)s.length;
 }
 
-// Appends s percent-encoded (%XX, uppercase hex); returns the new position.
 fn totp_put_enc(out: uint8*, pos: int64, s: string) -> int64 {
   var p: int64 = pos;
   var i: int64 = 0;
@@ -366,7 +277,6 @@ fn totp_put_enc(out: uint8*, pos: int64, s: string) -> int64 {
   return p;
 }
 
-// Decimal digits in v (v >= 0).
 fn totp_dec_len(v: int32) -> int64 {
   var len: int64 = 1;
   var x: int32 = v;
@@ -377,7 +287,6 @@ fn totp_dec_len(v: int32) -> int64 {
   return len;
 }
 
-// Appends v (>= 0) in decimal; returns the new position.
 fn totp_put_dec(out: uint8*, pos: int64, v: int32) -> int64 {
   var len: int64 = totp_dec_len(v);
   var x: int32 = v;
@@ -390,7 +299,6 @@ fn totp_put_dec(out: uint8*, pos: int64, v: int32) -> int64 {
   return pos + len;
 }
 
-// True if s has 1..255 bytes and no ':'.
 fn totp_label_ok(s: string) -> bool {
   var n: int64 = (int64)s.length;
   if (n < 1 || n > 255 || s.chars == 0) { return false; }
@@ -402,23 +310,9 @@ fn totp_label_ok(s: string) -> bool {
   return true;
 }
 
-/// Builds the otpauth:// URI that authenticator apps import (usually shown
-/// as a QR code): otpauth://totp/ISSUER:ACCOUNT?secret=...&issuer=ISSUER&
-/// algorithm=SHA1&digits=D&period=P, with issuer and account percent-encoded
-/// (every byte except A-Z a-z 0-9 - . _ ~ becomes %XX, uppercase hex). It
-/// ends with a nul after the text.
-/// in: out writable for out_cap bytes; out_len; issuer and account, each 1..255
-///   bytes without ':' (the service name, and the user's name or email);
-///   secret_text, the secret as base32 A-Z 2-7 (cr_totp_secret_text) and not
-///   empty; digits 6..8 (apps only show 6 reliably); period 1..300 (30)
-/// returns: CR_OK and *out_len = the URI length (a nul follows it); CR_E_ARG
-///   for a bad label, secret text, digits or period or a null pointer;
-///   CR_E_SPACE if out_cap is too small (nothing written). On error
-///   *out_len = 0
-/// owns: nothing; the caller owns out (it contains the secret: wipe it with
-///   cr_wipe when done)
-/// thread: any thread (no shared state)
-/// example: var u: uint8[512]; var ul: int64; cr_totp_uri(&u[0], 512, &ul, "Mettle", "nox@example.com", st, 6, 30);
+/// Builds the otpauth://totp URI for authenticator apps (percent-encoded issuer and account, SHA1), then a nul.
+/// out contains the secret: the caller wipes it when done.
+/// returns: CR_OK with *out_len = URI length (nul not counted); CR_E_ARG (label empty, over 255 bytes or holding ':', secret_text not base32, digits outside 6..8, period outside 1..300); CR_E_SPACE. On error *out_len = 0.
 export fn cr_totp_uri(out: uint8*, out_cap: int64, out_len: int64*, issuer: string, account: string, secret_text: string, digits: int32, period: int32) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;

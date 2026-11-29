@@ -1,16 +1,4 @@
-// Signed values, pure Mettle: "value.SIG", a readable value with an
-// HMAC-SHA256 tag (RFC 2104).
-//   SIG = base64url, no padding (always 43 chars), of
-//   HMAC-SHA256(key, le64(len(purpose)) || purpose || value)
-// where le64 is the purpose length as 8 bytes, little endian. The purpose
-// ("remember", "unsubscribe") separates uses: a value signed for one purpose
-// does not verify for another. The value stays readable by anyone; only key
-// holders can produce a valid tag. The format is byte-compatible with the
-// session library's signed values (same formula).
-//
-// Verification tries every key it is given (no early exit), compares tags
-// with cr_equal, and reports which key matched, so keys can be rotated:
-// sign with keys[0], accept keys[0..n-1], re-sign when key_index > 0.
+// Signed values: "value.SIG" with an HMAC-SHA256 tag (RFC 2104) over le64(len(purpose)) || purpose || value.
 
 import "std/conv";
 import "cryptex/core/status";
@@ -19,24 +7,12 @@ import "cryptex/core/util";
 import "cryptex/mac/mac";
 import "cryptex/core/encode";
 
-/// CR_SIGNED_EXTRA: the bytes cr_signed_sign adds to a value: '.' plus the
-/// 43-character tag.
-/// in: -
-/// returns: 44
-/// owns: nothing
-/// thread: constant
-/// example: var cap: int64 = (int64)v.length + CR_SIGNED_EXTRA;
+/// The bytes cr_signed_sign adds to a value: '.' plus the 43-character tag.
 export const CR_SIGNED_EXTRA: int64 = 44;
-/// CR_SIGNED_MAX_KEYS: the most keys cr_signed_verify accepts.
-/// in: -
-/// returns: 8
-/// owns: nothing
-/// thread: constant
-/// example: if (nkeys > CR_SIGNED_MAX_KEYS) { ... }
+/// The most keys cr_signed_verify accepts.
 export const CR_SIGNED_MAX_KEYS: int32 = 8;
 
-// Streaming HMAC over le64(len(purpose)) || purpose || value. The purpose
-// length must already be checked (1..255) by the caller.
+// The caller checks the purpose length (1..255).
 fn cr_signed_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, value: uint8*, vlen: int64) -> int32 {
   var lb: uint8[8];
   var n: int64 = (int64)purpose.length;
@@ -59,19 +35,9 @@ fn cr_signed_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, value: uint
   return cr_hmac_sha256_final(&st, out);
 }
 
-/// Signs a value for a purpose: writes "value.SIG" (the value, a '.', and the
-/// 43-character base64url tag of HMAC-SHA256(key, le64(len(purpose)) ||
-/// purpose || value)). There is no nul terminator. The value is not
-/// encrypted: anyone can read it.
-/// in: out writable for out_cap >= value.length + CR_SIGNED_EXTRA bytes, and
-///   not overlapping value; out_len; key (a CrKey32, 32+ random bytes);
-///   purpose, 1..255 bytes; value, any bytes (may be empty)
-/// returns: CR_OK and *out_len = value.length + 44; CR_E_ARG (null out_len,
-///   out or key; purpose length outside 1..255); CR_E_SPACE if out_cap is
-///   too small (nothing written). On error *out_len = 0
-/// owns: nothing; the caller owns out, the tag and encode buffers are wiped
-/// thread: any thread (no shared state)
-/// example: var buf: uint8[128]; var n: int64; cr_signed_sign(&buf[0], 128, &n, &k, "remember", "user:42");
+/// Signs a value for a purpose: writes "value.SIG" with a 43-character base64url tag and no nul terminator.
+/// The value is not encrypted: anyone can read it. out must not overlap value.
+/// returns: CR_OK with *out_len = value.length + 44; CR_E_ARG (purpose length outside 1..255); CR_E_SPACE.
 export fn cr_signed_sign(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
@@ -111,24 +77,9 @@ export fn cr_signed_sign(out: uint8*, out_cap: int64, out_len: int64*, key: CrKe
   return CR_OK;
 }
 
-/// Verifies a "value.SIG" string against up to 8 keys for a purpose and
-/// returns the value. keys[0] is the current key; keys[1..] are older keys
-/// still accepted during rotation. The tag is recomputed with every key (no
-/// early exit) and compared in constant time; the lowest matching index is
-/// reported. Everything malformed fails closed with CR_E_VERIFY: too short,
-/// no '.' before the 43-character tag, a tag that is not canonical
-/// base64url of 32 bytes, or no key matching.
-/// in: out_value; key_index (may be 0); keys readable for nkeys CrKey32,
-///   1..CR_SIGNED_MAX_KEYS of them; purpose, 1..255 bytes, the same as when
-///   signing; signed_value
-/// returns: CR_OK with *out_value the value and *key_index the matching key
-///   (key_index > 0 means the value was signed with an older key: re-sign it
-///   with keys[0]); CR_E_ARG (null out_value or keys, nkeys outside
-///   1..8, purpose length outside 1..255); CR_E_VERIFY. On error *out_value = "" and *key_index = -1
-/// owns: *out_value borrows signed_value (a view into it, not a copy; do not
-///   free it, and keep signed_value alive while it is used)
-/// thread: any thread (no shared state)
-/// example: var v: string; var ki: int32; if (cr_signed_verify(&v, &ki, &keys[0], 2, "remember", cookie) == CR_OK) { ... }
+/// Verifies "value.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation); all keys are tried with no early exit.
+/// purpose must equal the one used to sign. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
+/// returns: CR_OK with the value (a view into signed_value) and the matching key index; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
 export fn cr_signed_verify(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string) -> int32 {
   if (out_value == 0) { return CR_E_ARG; }
   *out_value = "";
@@ -172,16 +123,9 @@ export fn cr_signed_verify(out_value: string*, key_index: int32*, keys: CrKey32*
   return CR_OK;
 }
 
-/// CR_SIGNED_UNTIL_EXTRA: the bytes cr_signed_sign_until adds to a value:
-/// '.', 16 hex digits of the expiry, '.', and the 43-character tag.
-/// in: -
-/// returns: 61
-/// owns: nothing
-/// thread: constant
-/// example: var cap: int64 = (int64)v.length + CR_SIGNED_UNTIL_EXTRA;
+/// The bytes cr_signed_sign_until adds to a value: '.', 16 hex digits, '.', and the 43-character tag.
 export const CR_SIGNED_UNTIL_EXTRA: int64 = 61;
 
-// Writes n (>= 0) as 8 little-endian bytes.
 fn cr_signed_le64(dst: uint8*, n: int64) {
   var x: int64 = n;
   var i: int32 = 0;
@@ -192,11 +136,9 @@ fn cr_signed_le64(dst: uint8*, n: int64) {
   }
 }
 
-// Streaming HMAC for the expiring form:
-//   "cryptex/signed-until/v1" || le64(len(purpose)) || purpose || le64(expires) || value
-// The fixed prefix keeps this input disjoint from the plain form, whose input
-// starts with a length byte (1..255) followed by a zero byte. The purpose
-// length (1..255) and expires (>= 0) must already be checked by the caller.
+// HMAC over "cryptex/signed-until/v1" || le64(len(purpose)) || purpose || le64(expires) || value.
+// The prefix keeps it disjoint from the plain form.
+// The caller checks the purpose length (1..255) and expires >= 0.
 fn cr_signed_until_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, expires: int64, value: uint8*, vlen: int64) -> int32 {
   var dom: string = "cryptex/signed-until/v1";
   var lp: uint8[8];
@@ -221,25 +163,9 @@ fn cr_signed_until_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, expir
   return cr_hmac_sha256_final(&st, out);
 }
 
-/// Signs a value with an expiry time: writes "value.EXP.SIG" (the value, a
-/// '.', EXP, a '.', and the 43-character base64url tag SIG). EXP is exactly
-/// 16 lowercase hex digits of the expiry as an unsigned 64-bit big-endian
-/// number (Unix seconds; the caller picks the clock). SIG is the tag of
-/// HMAC-SHA256(key, "cryptex/signed-until/v1" || le64(len(purpose)) ||
-/// purpose || le64(expires) || value), which is domain-separated from the
-/// plain cr_signed_sign form: a value from one form never verifies as the
-/// other. There is no nul terminator. The value is not encrypted: anyone can
-/// read it and the expiry.
-/// in: out writable for out_cap >= value.length + CR_SIGNED_UNTIL_EXTRA bytes,
-///   and not overlapping value; out_len; key (a CrKey32, 32+ random bytes);
-///   purpose, 1..255 bytes; value, any bytes (may be empty); expires, the
-///   absolute expiry time, >= 0
-/// returns: CR_OK and *out_len = value.length + 61; CR_E_ARG (null out_len,
-///   out or key; purpose length outside 1..255; expires < 0); CR_E_SPACE if
-///   out_cap is too small (nothing written). On error *out_len = 0
-/// owns: nothing; the caller owns out, the tag and encode buffers are wiped
-/// thread: any thread (no shared state)
-/// example: var buf: uint8[128]; var n: int64; cr_signed_sign_until(&buf[0], 128, &n, &k, "confirm-email", "user:42", now + 3600);
+/// Signs a value with an expiry: writes "value.EXP.SIG", EXP being 16 lowercase hex digits of expires (Unix seconds).
+/// The value and expiry are not encrypted: anyone can read them. out must not overlap value. This form never verifies as the plain cr_signed_sign form.
+/// returns: CR_OK with *out_len = value.length + 61; CR_E_ARG (expires < 0, purpose length outside 1..255); CR_E_SPACE.
 export fn cr_signed_sign_until(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string, expires: int64) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
@@ -292,32 +218,9 @@ export fn cr_signed_sign_until(out: uint8*, out_cap: int64, out_len: int64*, key
   return CR_OK;
 }
 
-/// Verifies a "value.EXP.SIG" string against up to 8 keys for a purpose, then
-/// checks the expiry, and returns the value. keys[0] is the current key;
-/// keys[1..] are older keys still accepted during rotation. The tag is
-/// recomputed with every key (no early exit) and compared in constant time;
-/// the lowest matching index is reported. Everything malformed fails closed
-/// with CR_E_VERIFY: too short, a '.' missing before EXP or before the
-/// 43-character tag, an EXP that is not exactly 16 lowercase hex digits
-/// (uppercase is rejected: the encoding is canonical) or has its top bit set,
-/// a tag that is not canonical base64url of 32 bytes, or no key matching.
-/// The expiry is checked only after a key matched, so an unauthenticated
-/// value never reports CR_E_EXPIRED. expires is an absolute time bound by the
-/// MAC: a verifier cannot extend it, and changing EXP invalidates the tag.
-/// Pass the current time (the same clock used when signing) as now.
-/// in: out_value; key_index (may be 0); keys readable for nkeys CrKey32,
-///   1..CR_SIGNED_MAX_KEYS of them; purpose, 1..255 bytes, the same as when
-///   signing; signed_value; now, the current time in the signer's units
-///   (Unix seconds)
-/// returns: CR_OK with *out_value the value and *key_index the matching key
-///   (key_index > 0 means the value was signed with an older key: re-sign it
-///   with keys[0]), when now < expires; CR_E_EXPIRED when authentic but
-///   now >= expires; CR_E_ARG (null out_value or keys, nkeys outside
-///   1..8, purpose length outside 1..255); CR_E_VERIFY. On any error *out_value = "" and *key_index = -1
-/// owns: *out_value borrows signed_value (a view into it, not a copy; do not
-///   free it, and keep signed_value alive while it is used)
-/// thread: any thread (no shared state)
-/// example: var v: string; var ki: int32; if (cr_signed_verify_until(&v, &ki, &keys[0], 2, "confirm-email", token, now) == CR_OK) { ... }
+/// Verifies "value.EXP.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation) and checks EXP against now.
+/// Pass now in the same units as expires. The expiry is checked only after a key matched. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
+/// returns: CR_OK with the value (a view into signed_value) and the matching key index; CR_E_EXPIRED if authentic but now >= expires; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
 export fn cr_signed_verify_until(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string, now: int64) -> int32 {
   if (out_value == 0) { return CR_E_ARG; }
   *out_value = "";

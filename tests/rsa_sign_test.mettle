@@ -1,17 +1,8 @@
-// RSA signing (RFC 8017): RSASSA-PKCS1-v1_5 and RSASSA-PSS.
-// Rows of tests/vectors/vec_rsa_sign: NIST CAVP SigGen15 keys and signatures,
-// and PSS signatures made with a fixed salt, all checked with OpenSSL.
-//
+// RSA signatures (RFC 8017): PKCS#1 v1.5 and PSS. Vectors: NIST CAVP SigGen15, and PSS rows made with a fixed salt and checked with OpenSSL.
+
 // Row format, hex fields joined by '|':
 //   kind (pkcs1 or pss) | hash (256, 384, 512) | n | e | p | q | dp | dq |
 //   qinv | message | salt | signature
-//
-// PKCS#1 v1.5 rows: the signature equals the vector exactly and verifies. PSS
-// rows: the signature with the row's salt equals the vector exactly; with a
-// random salt it verifies, and two calls differ. Then: a damaged key part
-// makes the fault check fire (CR_E_INTERNAL, output wiped), argument errors,
-// CR_E_SPACE, an unknown hash, and the release time of one signature at 2048
-// and 3072 bits.
 import "cryptex/rsa/rsa";
 import "cryptex/hash/hash";
 import "cryptex/core/status";
@@ -246,7 +237,6 @@ fn edges(label: string, row: string) {
   tc_rc(label + " negative capacity", sign_any(&c, &k, &out[0], -1, &ol, pss), CR_E_ARG);
   tc_ok(label + " negative capacity length", ol == 0);
 
-  // Unknown hash.
   var hid: int32 = c.hash;
   c.hash = 0;
   ol = 5;
@@ -258,7 +248,6 @@ fn edges(label: string, row: string) {
   tc_rc(label + " hash id -1", sign_any(&c, &k, &out[0], 520, &ol, pss), CR_E_ARG);
   c.hash = hid;
 
-  // Null pointers and negative length.
   tc_rc(label + " null sig_len", sign_any(&c, &k, &out[0], 520, 0, pss), CR_E_ARG);
   tc_rc(label + " null sig", sign_any(&c, &k, 0, 520, &ol, pss), CR_E_ARG);
   tc_rc(label + " null key", sign_any(&c, 0, &out[0], 520, &ol, pss), CR_E_ARG);
@@ -274,7 +263,6 @@ fn edges(label: string, row: string) {
     tc_ok(label + " empty message verifies", cr_rsa_verify_pkcs1(&out[0], ol, 0, 0, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
   }
 
-  // Bad key parts.
   var bad: CrRsaPrivate = k;
   bad.n = 0;
   tc_rc(label + " null modulus", sign_any(&c, &bad, &out[0], 520, &ol, pss), CR_E_ARG);

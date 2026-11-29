@@ -1,16 +1,9 @@
-// MD5 (RFC 1321) in pure Mettle. Internal module (crx_ prefix) behind the
-// public cr_md5 in hash/legacy. MD5 is broken for collision resistance: it
-// exists here only because standards such as RFC 9562 name-based UUIDs
-// (version 3) require it. Callers have already validated their arguments,
-// these functions do not. Words and the bit length are loaded and stored
-// little-endian with explicit shifts, all arithmetic is on unsigned types and
-// no index or branch depends on the data.
-//
-// The 64 constants are T[i] = floor(2^32 * abs(sin(i + 1))) from the RFC.
+// MD5 (RFC 1321), internal behind cr_md5. Broken for collisions; kept for RFC 9562 version 3 UUIDs.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 
+// T[i] = floor(2^32 * abs(sin(i + 1))).
 var g_crx_md5_t: uint32[64] = [
   (uint32)0xd76aa478, (uint32)0xe8c7b756, (uint32)0x242070db, (uint32)0xc1bdceee,
   (uint32)0xf57c0faf, (uint32)0x4787c62a, (uint32)0xa8304613, (uint32)0xfd469501,
@@ -30,7 +23,7 @@ var g_crx_md5_t: uint32[64] = [
   (uint32)0xf7537e82, (uint32)0xbd3af235, (uint32)0x2ad7d2bb, (uint32)0xeb86d391
 ];
 
-/// internal: MD5 running state (chaining value, partial block, byte count).
+/// internal: MD5 running state.
 export struct CrxMd5 {
   h: uint32[4];
   buf: uint8[64];
@@ -58,11 +51,7 @@ fn crx_md5_store64le(p: uint8*, v: uint64) {
   crx_md5_store32le(&p[4], (uint32)(v >> 32));
 }
 
-// One 64-byte block: the four rounds of RFC 1321 section 3.4. Round 1 uses
-// F = (b & c) | (~b & d) and word i; round 2 uses G = (b & d) | (c & ~d) and
-// word (5i + 1) mod 16; round 3 uses H = b ^ c ^ d and word (3i + 5) mod 16;
-// round 4 uses I = c ^ (b | ~d) and word 7i mod 16. The shift amounts are
-// 7, 12, 17, 22 / 5, 9, 14, 20 / 4, 11, 16, 23 / 6, 10, 15, 21.
+// One 64-byte block: the four rounds of RFC 1321 section 3.4.
 fn crx_md5_block(s: CrxMd5*, blk: uint8*) {
   var x: uint32[16];
   for i in 0..16 {

@@ -1,5 +1,4 @@
-// HKDF-SHA256: RFC 5869 Appendix A test cases 1, 2 and 3, every row of
-// tests/vectors/vec_hkdf.mettle (extract, expand and one-shot), and argument errors.
+// HKDF-SHA256 checks: RFC 5869 A.1 to A.3, every row of vec_hkdf.mettle, and argument errors.
 import "cryptex/core/status";
 import "cryptex/core/util";
 import "cryptex/mac/kdf";
@@ -82,7 +81,6 @@ fn main() -> int32 {
     kdf_case(label, &salt[0], sl, &ikm[0], il, &info[0], nl, outlen, tc_field(row, 4), wantokm);
   }
 
-  // Errors.
   var prk: uint8[32];
   var out: uint8[64];
   tc_fill(&prk[0], 32, 5);

@@ -1,7 +1,6 @@
+// Build file for a minimal dependent of cryptex.
 import "mbuild/api";
 
-// A minimal dependent of cryptex: no link flags, no C settings of its own.
-// It must build and run with only the dependency below.
 fn project() {
   mb_package("crypto_example", "0.1.0");
 }

@@ -1,8 +1,4 @@
-// IETF ChaCha20-Poly1305 (RFC 8439 section 2.8, 12-byte nonce): the
-// 2.8.2 test vector through the public functions, every row of
-// vec_chachapoly.mettle (key | nonce | ad | msg | ct||tag), tamper
-// detection (tag, ciphertext, ad, nonce) with wiped output, in-place use,
-// and the argument checks.
+// ChaCha20-Poly1305 (RFC 8439 2.8.2) checks: vec_chachapoly.mettle rows, tampering and argument checks.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_chachapoly";
@@ -57,7 +53,6 @@ fn vector_rows() {
     tc_rc("row {r}: decrypt", cr_chacha20poly1305_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key), CR_OK);
     tc_ok("row {r}: plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
 
-    // In place: encrypt over a copy of msg, decrypt over the ciphertext.
     var i: int64 = 0;
     while (i < mlen) {
       pt[i] = msg[i];
@@ -112,7 +107,6 @@ fn vector_rows() {
       }
       k = k + 1;
     }
-    // The untouched row still decrypts after all the flips were undone.
     tc_rc("row {r}: decrypt after tampering", cr_chacha20poly1305_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key), CR_OK);
     r = r + 1;
   }
@@ -151,7 +145,7 @@ fn arguments() {
   tc_rc("space", cr_chacha20poly1305_encrypt(&ct[0], 20, &clen, "hello".chars, 5, 0, 0, &nonce, &key), CR_E_SPACE);
   tc_ok("space: no length", clen == 0);
 
-  // RFC 8439 limit 2^38 - 64: the limit itself is only a space error, one
+  // RFC 8439 limit 2^38-64: the limit itself is only a space error, one
   // more byte is an argument error.
   clen = 99;
   tc_rc("limit: at the limit", cr_chacha20poly1305_encrypt(&ct[0], 64, &clen, &out[0], 274877906816, 0, 0, &nonce, &key), CR_E_SPACE);

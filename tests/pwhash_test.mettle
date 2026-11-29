@@ -1,5 +1,4 @@
-// Argon2id: hash, verify, wrong password, needs_rehash, text round trip,
-// malformed input.
+// Argon2id hash, verify, wrong password, rehash, text round trip and malformed input.
 import "std/mem";
 import "cryptex/cryptex";
 import "tcheck";
@@ -28,14 +27,12 @@ fn main() -> int32 {
   tc_rc("hash again", cr_pwhash_str(&h2, pw.chars, (int64)pw.length, CR_PW_INTERACTIVE), CR_OK);
   tc_ok("fresh salt each time", !cr_equal(&h.b[0], &h2.b[0], 128));
 
-  // Text round trip through storage.
   var h3: CrPwHash;
   tc_rc("from_text", cr_pwhash_from_text(&h3, text), CR_OK);
   tc_ok("from_text verifies", cr_pwhash_verify(&h3, pw.chars, (int64)pw.length));
   tc_rc("from_text empty", cr_pwhash_from_text(&h3, ""), CR_E_DECODE);
   tc_rc("from_text wrong prefix", cr_pwhash_from_text(&h3, "$2b$12$abcdefghijklmnopqrstuv"), CR_E_DECODE);
   tc_ok("rejected text leaves zeros", tc_all_zero(&h3.b[0], 128));
-  // Tampered hash text: change one character of the hash part.
   var t2: CrPwHash;
   cr_pwhash_from_text(&t2, text);
   var last: int64 = (int64)text.length - 2;

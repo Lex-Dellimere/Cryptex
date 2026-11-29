@@ -1,9 +1,5 @@
-// ECDSA on P-256 (FIPS 186-5, SEC 1 v2, RFC 6979): NIST CAVP SigVer rows
-// (tests/vectors/vec_cavp_ecdsa_256), Wycheproof rows (vec_wp_ecdsa_256_sha256,
-// vec_wp_ecdsa_256_sha512), the RFC 6979 appendix A.2.5 signatures, sign and
-// verify round trips with random keys, tampering, argument checks, strict DER,
-// and the DER, bits2int and raw routines the signature is built on.
-//
+// ECDSA P-256 checks (FIPS 186-5, SEC 1, RFC 6979): NIST CAVP, Wycheproof, round trips, tampering, strict DER.
+
 // Row formats, hex fields joined by '|':
 //   cavp: hash | msg | public key | sig (DER) | v-or-i     hash is 256, 384, 512
 //   wp:   hash | public key | msg | sig (DER) | v-or-i     (key before message)
@@ -103,7 +99,6 @@ fn rfc6979() {
     var sl2: int64 = 0;
     tc_rc(label + " exact capacity", cr_p256_ecdsa_sign(&again[0], sl, &sl2, msgs[i].chars, (int64)msgs[i].length, hashes[i], &sk), CR_OK);
     tc_ok(label + " deterministic", sl2 == sl && cr_equal(&again[0], &sig[0], sl));
-    // Another hash or another message does not verify.
     var other: int32 = CR_HASH_SHA256;
     if (hashes[i] == CR_HASH_SHA256) { other = CR_HASH_SHA512; }
     tc_ok(label + " other hash fails", !cr_p256_ecdsa_verify(&sig[0], sl, msgs[i].chars, (int64)msgs[i].length, other, &pk[0], 65));
@@ -162,13 +157,11 @@ fn round_trips() {
         }
         tc_ok(l2 + " message bit flips fail", !bad);
       }
-      // A shorter or longer message fails.
       if (ml > 0) {
         tc_ok(l2 + " truncated message fails", !cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], ml - 1, h, &pk[0], 65));
       }
       tc_ok(l2 + " extended message fails", !cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], ml + 1, h, &pk[0], 65));
 
-      // A flipped bit in the signature fails.
       var badsig: bool = false;
       for b in 0..(sl * 8) {
         flip_msg(&sig[0], sl, b);
@@ -178,7 +171,6 @@ fn round_trips() {
       tc_ok(l2 + " signature bit flips fail", !badsig);
       tc_ok(l2 + " still verifies", cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], ml, h, &pk[0], 65));
 
-      // Another key fails.
       var sk2: CrP256Secret;
       var pk2: uint8[65];
       cr_p256_keypair(&pk2[0], 65, &sk2);
@@ -189,7 +181,7 @@ fn round_trips() {
   }
 }
 
-// n - s as a 32-byte big-endian number, for the "high s" twin of a signature.
+// n minus s as a 32-byte big-endian number, for the high-s twin of a signature.
 fn order_minus(out: uint8*, s: uint8*) {
   var n: uint8[32];
   crx_p256_order(&n[0]);
@@ -225,7 +217,6 @@ fn signature_forms() {
   cr_p256_ecdsa_sign(&sig[0], 72, &sl, &msg[0], 5, CR_HASH_SHA256, &sk);
   tc_ok("form: base signature", cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
 
-  // Raw r and s of the base signature.
   var raw: uint8[80];
   for i in 0..sl { raw[i] = sig[i]; }
   var rl: int64 = crx_ecdsa_asn1_to_raw(&raw[0], sl);
@@ -234,14 +225,13 @@ fn signature_forms() {
   var s: uint8[32];
   for i in 0..32 { r[i] = raw[i]; s[i] = raw[32 + i]; }
 
-  // The high-s twin (r, n - s) is also a valid ECDSA signature.
+  // The high-s twin (r, n minus s) is also a valid ECDSA signature.
   var s2: uint8[32];
   var tw: uint8[80];
   order_minus(&s2[0], &s[0]);
   var tl: int64 = der_from_raw(&tw[0], &r[0], &s2[0]);
   tc_ok("form: twin signature verifies", cr_p256_ecdsa_verify(&tw[0], tl, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
 
-  // Trailing byte, missing byte, wrong tag, long-form length, extra zero in r.
   var t: uint8[80];
   for i in 0..sl { t[i] = sig[i]; }
   t[sl] = 0;
@@ -270,7 +260,6 @@ fn signature_forms() {
   for i in 4..sl { t[i + 1] = sig[i]; }
   tc_ok("form: padded integer fails", !cr_p256_ecdsa_verify(&t[0], sl + 1, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
 
-  // r or s equal to 0, to n, or above n.
   var zero: uint8[32];
   var one: uint8[32];
   var n: uint8[32];
@@ -300,7 +289,6 @@ fn signature_forms() {
   dl2 = der_from_raw(&d2[0], &zero[0], &zero[0]);
   tc_ok("form: r = s = 0 fails", !cr_p256_ecdsa_verify(&d2[0], dl2, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
 
-  // Empty and tiny signatures.
   tc_ok("form: empty fails", !cr_p256_ecdsa_verify(&sig[0], 0, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
   tc_ok("form: 7 bytes fails", !cr_p256_ecdsa_verify(&sig[0], 7, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
   tc_ok("form: 100000 bytes fails", !cr_p256_ecdsa_verify(&sig[0], 100000, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65));
@@ -349,7 +337,6 @@ fn argument_errors() {
   cr_p256_public_from_secret(&pk[0], 65, &sk);
   tc_ok("size constant", CR_P256_ECDSA_SIG_MAX == 72);
 
-  // Bad hash ids.
   var bad: int32[5] = [0, 4, -1, 100, 65537];
   for i in 0..5 {
     sl = 99;
@@ -362,7 +349,6 @@ fn argument_errors() {
     tc_ok("hash id {bad[i]}: verify", !cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], 1, bad[i], &pk[0], 65));
   }
 
-  // Null and negative arguments.
   tc_rc("sign null sig", cr_p256_ecdsa_sign(0, 72, &sl, &msg[0], 1, CR_HASH_SHA256, &sk), CR_E_ARG);
   tc_rc("sign null sig_len", cr_p256_ecdsa_sign(&sig[0], 72, 0, &msg[0], 1, CR_HASH_SHA256, &sk), CR_E_ARG);
   tc_rc("sign null key", cr_p256_ecdsa_sign(&sig[0], 72, &sl, &msg[0], 1, CR_HASH_SHA256, 0), CR_E_ARG);
@@ -391,7 +377,6 @@ fn argument_errors() {
   tc_rc("capacity exact", cr_p256_ecdsa_sign(&sig[0], dl, &sl, &msg[0], 1, CR_HASH_SHA256, &sk), CR_OK);
   tc_ok("capacity exact: length and no overrun", sl == dl && sig[dl] == 7 && sig[79] == 7);
 
-  // Bad secret scalars: 0, n, n + 1, 2^256 - 1.
   var bads: string[4] = [
     "0000000000000000000000000000000000000000000000000000000000000000",
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
@@ -406,13 +391,12 @@ fn argument_errors() {
     tc_rc("bad key {i}", cr_p256_ecdsa_sign(&sig[0], 72, &sl, &msg[0], 1, CR_HASH_SHA256, &sk2), CR_E_KEY);
     tc_ok("bad key {i}: nothing written", sl == 0 && tc_all_bytes(&sig[0], 80, (uint8)7));
   }
-  // n - 1 is the largest valid scalar.
+  // n minus 1 is the largest valid scalar.
   tc_unhex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550", &sk2.b[0], 32);
   var pk2: uint8[65];
   tc_rc("n-1 public key", cr_p256_public_from_secret(&pk2[0], 65, &sk2), CR_OK);
   tc_rc("n-1 sign", cr_p256_ecdsa_sign(&sig[0], 72, &sl, &msg[0], 1, CR_HASH_SHA384, &sk2), CR_OK);
   tc_ok("n-1 verifies", cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], 1, CR_HASH_SHA384, &pk2[0], 65));
-  // The scalar 1.
   tc_unhex("0000000000000000000000000000000000000000000000000000000000000001", &sk2.b[0], 32);
   tc_rc("1 public key", cr_p256_public_from_secret(&pk2[0], 65, &sk2), CR_OK);
   tc_rc("1 sign", cr_p256_ecdsa_sign(&sig[0], 72, &sl, &msg[0], 1, CR_HASH_SHA512, &sk2), CR_OK);
@@ -421,10 +405,8 @@ fn argument_errors() {
   cr_wipe(&sk2.b[0], 32);
 }
 
-// The raw and DER routines directly.
 fn der_routines() {
-  // DER and raw round trips for r and s with 0 to 3 leading zero bytes, and
-  // with and without the top bit set.
+  // DER and raw round trips with 0 to 3 leading zero bytes, top bit set or clear.
   var fills: uint8[4] = [(uint8)0x01, (uint8)0x7f, (uint8)0x80, (uint8)0xff];
   for a in 0..4 {
     for b in 0..4 {
@@ -493,7 +475,6 @@ fn der_routines() {
   tc_ok("bits2int 20 bytes is left-padded", padded);
 }
 
-// Release time per sign and per verify, printed for the report.
 fn timing() {
   var sk: CrP256Secret;
   var pk: uint8[65];

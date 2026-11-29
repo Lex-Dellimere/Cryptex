@@ -1,5 +1,4 @@
-// token: format, alphabet membership, distribution, check, errors, bits, hash;
-// codes: generation, normalization, pepper hashing.
+// Tokens and codes: format, alphabet, distribution, normalization, errors, bits and hashing.
 import "std/conv";
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -189,7 +188,6 @@ fn main() -> int32 {
   tc_ok("check nchars 7", !cr_token_check("0123456", "", CR_TOKEN_BASE62, 7));
   tc_ok("check nchars 257", !cr_token_check(t62, "", CR_TOKEN_BASE62, 257));
 
-  // new: errors
   new_rc("prefix with dot", "a.b", CR_TOKEN_BASE62, 22, 64, CR_E_ARG);
   new_rc("prefix with space", "a b", CR_TOKEN_BASE62, 22, 64, CR_E_ARG);
   new_rc("prefix 33 bytes", "abcdefghijklmnopqrstuvwxyz_-01234", CR_TOKEN_BASE62, 22, 300, CR_E_ARG);
@@ -224,7 +222,6 @@ fn main() -> int32 {
   tc_rc("null out", cr_token_new(0, 64, &nn, "", CR_TOKEN_BASE62, 22), CR_E_ARG);
   tc_ok("null out no length", nn == 0);
 
-  // bits
   tc_ok("bits base62 22", cr_token_bits(CR_TOKEN_BASE62, 22) == 130);
   tc_ok("bits base62 21", cr_token_bits(CR_TOKEN_BASE62, 21) == 125);
   tc_ok("bits base62 40", cr_token_bits(CR_TOKEN_BASE62, 40) == 238);
@@ -239,13 +236,11 @@ fn main() -> int32 {
   tc_ok("bits alphabet 4", cr_token_bits(4, 22) == -1);
   tc_ok("min bits", CR_TOKEN_MIN_BITS == 128);
 
-  // hash
   var d: CrSha256;
   tc_rc("hash rc", cr_token_hash(&d, "mtlr_abc123"), CR_OK);
   tc_hex_eq("hash vector", &d.b[0], 32, "13ef5275390bb05130708bef7d481915ea66d78eda2e5672152ae8a07b223065");
   tc_rc("hash null out", cr_token_hash(0, "mtlr_abc123"), CR_E_ARG);
 
-  // codes: generation
   code_shape("code 10/5", 10, 5, 11);
   code_shape("code 10/0", 10, 0, 10);
   code_shape("code 32/4", 32, 4, 39);
@@ -305,7 +300,6 @@ fn main() -> int32 {
   }
   tc_ok("code every character seen", dmissing == 0);
 
-  // codes: normalize
   norm_ok("norm upper dash I", "ABCDE-I2345", "abcde12345");
   norm_ok("norm space", "abcde 12345", "abcde12345");
   norm_ok("norm look-alikes", "OoLl0-1abcd", "001101abcd");
@@ -330,7 +324,6 @@ fn main() -> int32 {
   tc_rc("norm null out", cr_code_normalize(0, 16, &nmn, "abcde12345"), CR_E_ARG);
   tc_ok("norm null out no length", nmn == 0);
 
-  // codes: hash
   var k0: CrKey32;
   var k1: CrKey32;
   var ki: int32 = 0;

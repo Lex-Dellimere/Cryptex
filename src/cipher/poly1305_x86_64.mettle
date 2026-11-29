@@ -1,24 +1,12 @@
-// Poly1305 core on x86-64 in base 2^64: h is three 64-bit words (h2 holds a
-// few bits), r is two words, and each block is two full 64x64 -> 128 multiply
-// steps with mul and adc. Mettle has no 128-bit integers and no high-half
-// multiply, so this part is assembly. Ported from OpenSSL's
-// poly1305-x86_64 scalar code (__poly1305_block and poly1305_emit, Andy
-// Polyakov, Apache-2.0): since r1 is a multiple of 4, h1 * r1 * 2^128 is
-// folded in as h1 * s1 with s1 = r1 + (r1 >> 2) = 5 * r1 / 4.
-//
-// mul, imul, adc and cmov take the same time for every value on x86-64, and
-// there is no branch or address that depends on the key or data, so this
-// path is constant time. Internal: used by poly1305.mettle.
+// Poly1305 core on x86-64 in base 2^64, in assembly because Mettle has no 128-bit multiply.
+// Ported from OpenSSL poly1305-x86_64 (Andy Polyakov, Apache-2.0). Constant time: mul, imul, adc and cmov take the same time for every value.
 
 /// internal: 1: this target has the base 2^64 Poly1305 core.
 export fn crx_poly1305_x64() -> uint32 {
   return 1;
 }
 
-/// internal: absorbs nblocks 16-byte blocks. st is h0, h1, h2, r0, r1 (r
-/// clamped); h is updated in place. padbit is 1 for full blocks, 0 for the
-/// final padded block.
-/// in: st 5 words; m readable for nblocks * 16 bytes; nblocks >= 0
+/// internal: absorbs nblocks 16-byte blocks into st (h0, h1, h2, r0, r1); padbit is 1 for full blocks, 0 for the last padded one.
 @naked export fn crx_poly1305_x64_blocks(st: uint64*, m: uint8*, nblocks: int64, padbit: uint64) {
   asm {
     test rdx, rdx
@@ -104,9 +92,7 @@ export fn crx_poly1305_x64() -> uint32 {
   }
 }
 
-/// internal: writes the 16-byte tag: (h mod p) + s mod 2^128. h must come
-/// from crx_poly1305_x64_blocks (h < 2p).
-/// in: st 5 words (h0, h1, h2 used); s 16 bytes; tag writable for 16 bytes
+/// internal: writes the 16-byte tag (h mod p) + s mod 2^128; h must be below 2p.
 @naked export fn crx_poly1305_x64_emit(st: uint64*, s: uint8*, tag: uint8*) {
   asm {
     mov r8, [rdi]

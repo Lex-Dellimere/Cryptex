@@ -1,16 +1,9 @@
-// SHA-1 (FIPS 180-4) and HMAC-SHA1 (RFC 2104) in pure Mettle. Internal
-// module (crx_ prefix), and deliberately not part of the public API: SHA-1
-// is broken for collision resistance and exists here only because
-// authenticator apps (RFC 4226 HOTP, RFC 6238 TOTP) are defined over
-// HMAC-SHA1. Callers have already validated their arguments, these functions
-// do not. Words are loaded and stored big-endian with explicit shifts, all
-// arithmetic is on unsigned types and no index or branch depends on the
-// data, so the code is constant time for secret input.
+// SHA-1 and HMAC-SHA1, internal and constant time. Kept for HOTP and TOTP (RFC 4226, 6238); broken for collisions.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 
-/// internal: SHA-1 running state (chaining value, partial block, byte count).
+/// internal: SHA-1 running state.
 export struct CrxSha1 {
   h: uint32[5];
   buf: uint8[64];
@@ -38,7 +31,6 @@ fn crx_sha1_store64be(p: uint8*, v: uint64) {
   crx_sha1_store32be(&p[4], (uint32)v);
 }
 
-// One 64-byte block.
 fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
   var w: uint32[80];
   for i in 0..16 {
@@ -53,7 +45,6 @@ fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
   var d: uint32 = s->h[3];
   var e: uint32 = s->h[4];
   var t: uint32 = 0;
-  // Rounds 0..19: Ch, K = 5a827999.
   for i in 0..20 {
     t = crx_sha1_rotl(a, 5) + ((b & c) | (~b & d)) + e + (uint32)0x5a827999 + w[i];
     e = d;
@@ -62,7 +53,6 @@ fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
     b = a;
     a = t;
   }
-  // Rounds 20..39: Parity, K = 6ed9eba1.
   for i in 20..40 {
     t = crx_sha1_rotl(a, 5) + (b ^ c ^ d) + e + (uint32)0x6ed9eba1 + w[i];
     e = d;
@@ -71,7 +61,6 @@ fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
     b = a;
     a = t;
   }
-  // Rounds 40..59: Maj, K = 8f1bbcdc.
   for i in 40..60 {
     t = crx_sha1_rotl(a, 5) + ((b & c) | (b & d) | (c & d)) + e + (uint32)0x8f1bbcdc + w[i];
     e = d;
@@ -80,7 +69,6 @@ fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
     b = a;
     a = t;
   }
-  // Rounds 60..79: Parity, K = ca62c1d6.
   for i in 60..80 {
     t = crx_sha1_rotl(a, 5) + (b ^ c ^ d) + e + (uint32)0xca62c1d6 + w[i];
     e = d;
@@ -156,9 +144,7 @@ export fn crx_sha1_final(s: CrxSha1*, out: uint8*) {
   cr_wipe((uint8*)s, 104);
 }
 
-/// internal: HMAC-SHA1 (RFC 2104) of msg under a key of any length (keys
-/// over 64 bytes are hashed first). Writes 20 bytes to out20; wipes its pads
-/// and hash states.
+/// internal: HMAC-SHA1 (RFC 2104) of msg under a key of any length; writes 20 bytes to out20.
 export fn crx_hmac_sha1(out20: uint8*, key: uint8*, keylen: int64, msg: uint8*, n: int64) {
   var kb: uint8[64];
   for i in 0..64 {

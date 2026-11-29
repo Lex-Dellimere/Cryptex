@@ -1,6 +1,4 @@
-// AArch64 stand-in for aes_hw_x86_64.mettle: there is no hardware AES-GCM
-// path on this target, so crx_aes_hw_available says no and gcm.mettle never
-// calls the other functions. They exist so the same code compiles everywhere.
+// AArch64 stand-ins for the x86-64 AES hardware path; crx_aes_hw_available says no.
 
 /// internal: 0, always: no hardware AES on this target.
 export fn crx_aes_hw_available() -> uint32 {

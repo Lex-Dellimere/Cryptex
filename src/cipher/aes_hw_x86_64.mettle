@@ -1,20 +1,7 @@
-// AES-128-GCM and AES-256-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at
-// run time (crx_aes_hw_available). The constant-time portable code in
-// aes.mettle and ghash.mettle stays the fallback. Every function here is
-// ported from BearSSL (aes_x86ni.c key schedule and block encryption,
-// aes_x86ni_ctr.c four-block CTR, ghash_pclmul.c Karatsuba GHASH with a
-// four-block aggregated reduction); the C intrinsics are written as inline
-// assembly. The Mettle assembler does not know the AES, PCLMULQDQ, PSHUFB,
-// PSHUFD, shift and unpack opcodes, so those are `db` bytes taken from GNU as,
-// with the instruction beside each line. There is no table lookup and no
-// branch or address that depends on key or data, so these paths are constant
-// time. Internal: the public entry points are cr_aes_gcm_* in gcm.mettle.
-//
-// Ported from BearSSL, Copyright (c) 2016 Thomas Pornin, MIT license; see
-// NOTICE.
+// AES-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at run time; constant time. Instructions the Mettle assembler lacks are db bytes from GNU as.
+// Ported from BearSSL (aes_x86ni.c, aes_x86ni_ctr.c, ghash_pclmul.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
 
-/// internal: 1 if this CPU has AES-NI, PCLMULQDQ and SSSE3 (CPUID leaf 1,
-/// ECX bits 25, 1 and 9), else 0.
+/// internal: 1 if this CPU has AES-NI, PCLMULQDQ and SSSE3, else 0.
 @naked export fn crx_aes_hw_available() -> uint32 {
   asm {
     push rbx
@@ -30,12 +17,8 @@
   }
 }
 
-/// internal: AES key schedule with AES-NI (encryption direction). Writes
-/// 16 * (rounds + 1) bytes of round keys.
-/// in: rk writable for 240 bytes; key readable for keylen bytes; keylen 16
-///   or 32
-/// returns: the number of rounds, 10 or 14; 0 for any other keylen (rk is
-///   then untouched)
+/// internal: AES key schedule with AES-NI (encryption direction); rk needs 240 bytes.
+/// returns: the rounds (10 or 14), or 0 for a keylen other than 16 or 32 with rk untouched.
 @naked export fn crx_aes_hw_expand(rk: uint8*, key: uint8*, keylen: int64) -> uint32 {
   asm {
     cmp rdx, 16
@@ -356,9 +339,7 @@
   }
 }
 
-/// internal: encrypts one 16-byte block with AES-NI.
-/// in: rk and rounds from crx_aes_hw_expand; in16 readable and out16
-///   writable for 16 bytes (they may be the same)
+/// internal: encrypts one 16-byte block with AES-NI; in16 and out16 may be the same.
 @naked export fn crx_aes_hw_encrypt_block(rk: uint8*, rounds: uint32, in16: uint8*, out16: uint8*) {
   asm {
     movdqu xmm0, [rdx]
@@ -385,10 +366,7 @@
   }
 }
 
-// CTR over whole blocks, four at a time. blk is the first counter block
-// (12 IV bytes then the 32-bit big-endian counter); the counter wraps modulo
-// 2^32. dst[i] = src[i] xor keystream[i] for nblocks * 16 bytes; src may
-// equal dst.
+// CTR over whole blocks, four at a time; blk is 12 IV bytes then the 32-bit big-endian counter, wrapping modulo 2^32.
 @naked fn crx_aes_hw_ctr_blocks(rk: uint8*, rounds: uint32, blk: uint8*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test r9, r9
@@ -577,15 +555,8 @@
   }
 }
 
-/// internal: AES-CTR keystream XOR with AES-NI, as GCM uses it: the counter
-/// block is iv[0..12) followed by the 32-bit big-endian counter ctr, ctr + 1,
-/// ... (wrapping modulo 2^32). dst[i] = src[i] xor keystream[i] for i < len;
-/// len need not be a multiple of 16 (a partial last block goes through a
-/// 16-byte stack buffer, which is wiped).
-/// in: rk and rounds from crx_aes_hw_expand; iv 12 bytes; src and dst
-///   readable/writable for len bytes (dst may equal src, no other overlap);
-///   len >= 0
-/// returns: the counter after the last whole block, as crx_aes_ctr_xor does
+/// internal: AES-CTR keystream XOR with AES-NI as GCM uses it (12-byte iv, 32-bit big-endian counter ctr).
+/// returns: the counter after the last whole block, as crx_aes_ctr_xor does.
 export fn crx_aes_hw_ctr_xor(rk: uint8*, rounds: uint32, iv: uint8*, ctr: uint32, src: uint8*, dst: uint8*, len: int64) -> uint32 {
   var blk: uint8[16];
   var tmp: uint8[16];
@@ -631,8 +602,7 @@ export fn crx_aes_hw_ctr_xor(rk: uint8*, rounds: uint32, iv: uint8*, ctr: uint32
   return next;
 }
 
-// GHASH over whole 16-byte blocks: y = (y xor X) * h for each block X of
-// data, len a multiple of 16. Four blocks per pass with h, h^2, h^3, h^4.
+// GHASH over whole 16-byte blocks, four per pass with h, h^2, h^3, h^4; len is a multiple of 16.
 @naked fn crx_ghash_hw_blocks(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   asm {
     test rcx, rcx
@@ -1067,11 +1037,7 @@ export fn crx_aes_hw_ctr_xor(rk: uint8*, rounds: uint32, iv: uint8*, ctr: uint32
   }
 }
 
-/// internal: GHASH update with PCLMULQDQ, same meaning as crx_ghash_ctmul64:
-/// for each 16-byte block X of data (a final partial block is padded with
-/// zeros), y = (y xor X) * h in GF(2^128).
-/// in: y 16 bytes, the running state, updated in place; h 16 bytes, the hash
-///   key; data readable for len bytes; len >= 0
+/// internal: GHASH update with PCLMULQDQ, same meaning as crx_ghash_ctmul64; y is all zero to start.
 export fn crx_ghash_hw(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   var tmp: uint8[16];
   var full: int64 = (len >> 4) << 4;

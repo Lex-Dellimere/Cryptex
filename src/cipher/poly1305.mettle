@@ -1,21 +1,11 @@
-// Poly1305 (RFC 8439 section 2.5) in pure Mettle, 32-bit "donna" layout:
-// five 26-bit limbs, uint64 products. On x86-64 the blocks and the final
-// step go through poly1305_x86_64.mettle instead (base 2^64 with mul and
-// adc, about twice as fast); the tag is the same. Internal: used by
-// cr_aead_*.
-//
-// Constant time: no branch, index or loop bound depends on r, h, the key or
-// the message bytes; only on public lengths. The final reduction picks h or
-// h - p with a mask.
+// Poly1305 (RFC 8439 2.5) in 32-bit donna layout, constant time: no branch, index or loop bound depends on secret data.
 
 import "cryptex/core/util";
 import "cryptex/cipher/chacha";
 import "cryptex/cipher/poly1305_x86_64" if x86_64;
 import "cryptex/cipher/poly1305_aarch64" if aarch64;
 
-/// internal: Poly1305 state (clamped r, accumulator h in 26-bit limbs, the
-/// same in base 2^64 for x86-64 as h0, h1, h2, r0, r1, the s pad, and a
-/// 16-byte partial-block buffer).
+/// internal: Poly1305 state: 26-bit limbs, plus h0, h1, h2, r0, r1 in base 2^64 on x86-64.
 export struct CrxPoly1305 {
   x: uint64[5];
   r: uint32[5];
@@ -26,8 +16,7 @@ export struct CrxPoly1305 {
   generic: uint32;
 }
 
-/// internal: starts a MAC with a 32-byte one-time key (r clamped per RFC
-/// 8439 2.5, then s).
+/// internal: starts a MAC with a 32-byte one-time key (RFC 8439 2.5).
 export fn crx_poly1305_init(s: CrxPoly1305*, key: uint8*) {
   s->r[0] = crx_ld32(&key[0]) & (uint32)0x3ffffff;
   s->r[1] = (crx_ld32(&key[3]) >> 2) & (uint32)0x3ffff03;
@@ -58,8 +47,7 @@ export fn crx_poly1305_init(s: CrxPoly1305*, key: uint8*) {
   s->buflen = 0;
 }
 
-// Absorbs whole 16-byte blocks. hibit is 1 << 24 for a full block and 0 for
-// the final padded block (whose 0x01 byte is already in the data).
+// hibit is 1 << 24 for a full block and 0 for the final padded block.
 fn crx_poly1305_blocks(s: CrxPoly1305*, m: uint8*, n: int64, hibit: uint32) {
   if (crx_poly1305_x64() != (uint32)0 && s->generic == (uint32)0) {
     crx_poly1305_x64_blocks(&s->x[0], m, n >> 4, (uint64)(hibit >> 24));
@@ -112,9 +100,7 @@ fn crx_poly1305_blocks(s: CrxPoly1305*, m: uint8*, n: int64, hibit: uint32) {
   s->h[4] = (uint32)h4;
 }
 
-/// internal: makes s use the portable 26-bit limb code even where the
-/// base 2^64 core exists (the tests compare the two). Call right after
-/// crx_poly1305_init.
+/// internal: forces the portable 26-bit limb code (the tests compare both); call right after init.
 export fn crx_poly1305_use_generic(s: CrxPoly1305*) {
   s->generic = 1;
 }
@@ -170,14 +156,13 @@ export fn crx_poly1305_final(s: CrxPoly1305*, tag: uint8*) {
   var h2: uint32 = s->h[2];
   var h3: uint32 = s->h[3];
   var h4: uint32 = s->h[4];
-  // Full carry.
   var c: uint32 = h1 >> 26; h1 = h1 & m26;
   h2 = h2 + c; c = h2 >> 26; h2 = h2 & m26;
   h3 = h3 + c; c = h3 >> 26; h3 = h3 & m26;
   h4 = h4 + c; c = h4 >> 26; h4 = h4 & m26;
   h0 = h0 + c * (uint32)5; c = h0 >> 26; h0 = h0 & m26;
   h1 = h1 + c;
-  // g = h + 5 - 2^130; select g if h >= p, else h, with a mask.
+  // Constant time select of h or h minus p, using g = h + 5 minus 2^130.
   var g0: uint32 = h0 + (uint32)5; c = g0 >> 26; g0 = g0 & m26;
   var g1: uint32 = h1 + c; c = g1 >> 26; g1 = g1 & m26;
   var g2: uint32 = h2 + c; c = g2 >> 26; g2 = g2 & m26;
@@ -190,7 +175,6 @@ export fn crx_poly1305_final(s: CrxPoly1305*, tag: uint8*) {
   h2 = (h2 & nmask) | (g2 & mask);
   h3 = (h3 & nmask) | (g3 & mask);
   h4 = (h4 & nmask) | (g4 & mask);
-  // h mod 2^128, then + s.
   var w0: uint32 = h0 | (h1 << 26);
   var w1: uint32 = (h1 >> 6) | (h2 << 20);
   var w2: uint32 = (h2 >> 12) | (h3 << 14);
@@ -203,7 +187,6 @@ export fn crx_poly1305_final(s: CrxPoly1305*, tag: uint8*) {
   crx_st32(&tag[8], (uint32)f);
   f = (uint64)w3 + (uint64)s->pad[3] + (f >> 32);
   crx_st32(&tag[12], (uint32)f);
-  // Wipe the state.
   cr_wipe((uint8*)&s->x[0], 40);
   cr_wipe((uint8*)&s->r[0], 20);
   cr_wipe((uint8*)&s->h[0], 20);

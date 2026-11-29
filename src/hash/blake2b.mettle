@@ -1,11 +1,9 @@
-// BLAKE2b (RFC 7693) in pure Mettle: internal core used by cr_blake2b
-// (hash.mettle) and, later, Argon2id. Output length 1..64, key 0..64 bytes.
-// Callers validate arguments. Not part of the public API.
+// BLAKE2b (RFC 7693) core behind cr_blake2b. Internal: callers validate arguments.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 
-/// internal: BLAKE2b streaming state. Treat as opaque; init, update, final.
+/// internal: BLAKE2b streaming state, opaque.
 export struct CrxBlake2b {
   h: uint64[8];
   t: uint64[2];
@@ -104,9 +102,7 @@ fn crx_b2b_compress(s: CrxBlake2b*, blk: uint8*, last: bool) {
   cr_wipe((uint8*)&v[0], 128);
 }
 
-/// internal: starts a BLAKE2b hash with outlen bytes of output (1..64) and an
-/// optional key (keylen 0..64; key may be 0 when keylen == 0). A key is
-/// padded to one block and fed first (RFC 7693 section 3.3).
+/// internal: starts a hash with outlen 1..64 bytes and an optional key (keylen 0..64); the key is padded to one block and fed first (RFC 7693 section 3.3).
 export fn crx_blake2b_init(s: CrxBlake2b*, outlen: int64, key: uint8*, keylen: int64) {
   for i in 0..8 { s->h[i] = g_crx_b2b_iv[i]; }
   s->h[0] = s->h[0] ^ (uint64)0x01010000 ^ ((uint64)keylen << 8) ^ (uint64)outlen;
@@ -121,9 +117,7 @@ export fn crx_blake2b_init(s: CrxBlake2b*, outlen: int64, key: uint8*, keylen: i
   }
 }
 
-/// internal: absorbs n bytes (n >= 0; p may be 0 when n == 0). A full block
-/// is compressed only when more input follows, so the last block is never
-/// compressed early.
+/// internal: absorbs n bytes; a full block is compressed only when more input follows.
 export fn crx_blake2b_update(s: CrxBlake2b*, p: uint8*, n: int64) {
   var i: int64 = 0;
   while (i < n) {

@@ -1,8 +1,4 @@
-// Argon2id against libsodium-generated vectors (tests/vectors/vec_pwhash.mettle):
-//   raw|pw|salt|ops(hex)|mem(hex, bytes)|expected  -> crx_argon2id
-//   str|pw|text(hex of the ASCII string)           -> cr_pwhash_verify and
-//                                                     cr_pwhash_needs_rehash
-// plus a cr_pwhash_str round trip and the format of the string it writes.
+// Argon2id checks against the libsodium rows in vec_pwhash.mettle.
 import "std/mem";
 import "cryptex/cryptex";
 import "cryptex/password/argon2";
@@ -55,12 +51,10 @@ fn check_str(label: string, row: string) {
   var pn2: int64 = pn;
   if (pn > 0) { pw2[0] = pw2[0] ^ 1; } else { pn2 = 1; }
   tc_ok(label + " wrong pw", !cr_pwhash_verify(&h, &pw2[0], pn2));
-  // One character of the hash part changed.
   var h2: CrPwHash;
   cr_pwhash_from_text(&h2, str_from_bytes((cstring)&tb[0], tn));
   flip(&h2, tn - 2);
   tc_ok(label + " tampered hash", !cr_pwhash_verify(&h2, &pw[0], pn));
-  // And one of the salt part.
   var h3: CrPwHash;
   cr_pwhash_from_text(&h3, str_from_bytes((cstring)&tb[0], tn));
   flip(&h3, 36);
@@ -78,7 +72,6 @@ fn main() -> int32 {
     }
   }
 
-  // Argument checks.
   var o: uint8[32];
   var s: uint8[16];
   var p: uint8[4];
@@ -123,7 +116,6 @@ fn main() -> int32 {
     tc_ok("refused string {i} needs rehash", cr_pwhash_needs_rehash(&bad, CR_PW_INTERACTIVE));
   }
 
-  // cr_pwhash_str round trip and string format.
   var pw: string = "correct horse battery staple";
   var h: CrPwHash;
   tc_rc("str interactive", cr_pwhash_str(&h, pw.chars, (int64)pw.length, CR_PW_INTERACTIVE), CR_OK);

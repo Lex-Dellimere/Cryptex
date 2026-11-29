@@ -1,7 +1,5 @@
-// Benchmark for Cryptex. Throughput in MB/s (10^6 bytes) on 16384-byte
-// messages, public-key operations in microseconds per call, Argon2id in
-// milliseconds. Each figure is the best of several rounds.
-//   cd examples/bench && mbuild run -r
+// Benchmark for Cryptex: MB/s on 16384-byte messages, microseconds per public-key call, milliseconds for Argon2id.
+
 import "std/io";
 import "std/time";
 import "cryptex/cryptex";

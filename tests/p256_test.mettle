@@ -1,11 +1,5 @@
-// NIST P-256 key pairs and ECDH (FIPS 186-5, SEC 1 v2): NIST CAVP key pair,
-// ECDH and public key validation rows (tests/vectors/vec_cavp_keypair_256,
-// vec_cavp_ecdh_256, vec_cavp_pkv_256), Wycheproof ECDH rows
-// (tests/vectors/vec_wp_ecdh_256), random key pairs that must agree, scalar
-// and public key edge cases, wiping, argument checks, the internal point
-// routines ECDSA is built on, and the 31-bit big integer routines against
-// Python integers (tests/vectors/vec_i31).
-//
+// P-256 key pairs and ECDH (FIPS 186-5, SEC 1 v2), point routines, and 31-bit big integers against Python.
+
 // Row formats, hex fields joined by '|':
 //   keypair: d | Q                      public_from_secret(d) == Q
 //   ecdh:    Q_peer | d | Q_own | Z      public_from_secret(d) == Q_own,
@@ -114,8 +108,7 @@ fn wycheproof_rows() {
   }
 }
 
-// Fresh key pairs: the public key matches the secret, two sides agree, the
-// secret is in range, and nothing repeats.
+// Fresh key pairs: the public key matches the secret, and two sides agree.
 fn round_trips() {
   var seen: uint8[65];
   var distinct: bool = true;
@@ -141,7 +134,6 @@ fn round_trips() {
     } else if (cr_equal(&seen[0], &pka[0], 65)) {
       distinct = false;
     }
-    // The secret is nonzero and below n.
     var n: uint8[32];
     crx_p256_order(&n[0]);
     var below: bool = false;
@@ -181,11 +173,11 @@ fn scalar_edges() {
   tc_rc("d = 1", cr_p256_public_from_secret(&pk[0], 65, &sk), CR_OK);
   tc_ok("d = 1 is the generator", cr_equal(&pk[0], &g[0], 65));
 
-  // d = n - 1 gives -G: the same X and the negated Y (p - Gy).
+  // d = n minus 1 gives -G: the same X and the negated Y (p minus Gy).
   set_scalar(&sk, "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550");
   tc_rc("d = n-1", cr_p256_public_from_secret(&pk[0], 65, &sk), CR_OK);
   tc_hex_eq("d = n-1 is -G", &pk[0], 65, "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a");
-  // ECDH of (n-1) with G is the X coordinate of -G: that of G.
+  // (n minus 1) * G has the same X as G.
   tc_rc("(n-1) * G", cr_p256_ecdh(&z, &sk, &g[0], 65), CR_OK);
   tc_ok("(n-1) * G has X of G", cr_equal(&z.b[0], &g[1], 32));
 
@@ -204,7 +196,6 @@ fn scalar_edges() {
   tc_ok("2 * 3G == 3 * 2G", cr_equal(&z2.b[0], &z3.b[0], 32));
   tc_hex_eq("X of 6G", &z2.b[0], 32, "b01a172a76a4602c92d3242cb897dde3024c740debb215b4c6b0aae93c2291a9");
 
-  // Invalid scalars: 0, n, n + 1, 2^256 - 1.
   var bads: string[4] = [
     "0000000000000000000000000000000000000000000000000000000000000000",
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
@@ -259,8 +250,7 @@ fn peer_edges() {
   // Coordinates not reduced: X + p and Y + p have the same residues but are
   // not canonical. p = ffffffff00000001000000000000000000000000ffffffffffffffffffffffff.
   tc_unhex("04ffffffff6b17d1f2e12c4247f8bce6e563a440f277037d81d2eb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &q[0], 70);
-  // That X is not the generator's (it is above p): not on the curve either
-  // way; the explicit non-canonical case follows.
+  // X above p is refused.
   tc_rc("X above p", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
   // X = p (all coordinate bytes of p) with the generator's Y.
   tc_unhex("04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &q[0], 70);
@@ -289,7 +279,6 @@ fn argument_errors() {
   tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 65);
   tc_ok("public size constant", CR_P256_PUBLIC_BYTES == 65);
 
-  // keypair
   tc_rc("keypair null pk", cr_p256_keypair(0, 65, &sk), CR_E_ARG);
   tc_rc("keypair null sk", cr_p256_keypair(&pk[0], 65, 0), CR_E_ARG);
   tc_rc("keypair negative capacity", cr_p256_keypair(&pk[0], -1, &sk), CR_E_ARG);
@@ -303,7 +292,6 @@ fn argument_errors() {
   tc_rc("keypair exact capacity", cr_p256_keypair(&pk[0], 65, &sk), CR_OK);
   tc_ok("keypair writes exactly 65 bytes", pk[0] == 4 && pk[65] == 7 && pk[69] == 7);
 
-  // public_from_secret
   set_scalar(&sk, "0000000000000000000000000000000000000000000000000000000000000007");
   tc_rc("public null pk", cr_p256_public_from_secret(0, 65, &sk), CR_E_ARG);
   tc_rc("public null sk", cr_p256_public_from_secret(&pk[0], 65, 0), CR_E_ARG);
@@ -314,7 +302,6 @@ fn argument_errors() {
   tc_rc("public capacity 70", cr_p256_public_from_secret(&pk[0], 70, &sk), CR_OK);
   tc_ok("public writes exactly 65 bytes", pk[0] == 4 && pk[65] == 7);
 
-  // ecdh
   tc_rc("ecdh null shared", cr_p256_ecdh(0, &sk, &g[0], 65), CR_E_ARG);
   tc_fill(&z.b[0], 32, 170);
   tc_rc("ecdh null sk", cr_p256_ecdh(&z, 0, &g[0], 65), CR_E_ARG);
@@ -327,7 +314,6 @@ fn argument_errors() {
   cr_wipe(&sk.b[0], 32);
 }
 
-// The internal point routines that ECDSA uses.
 fn internal_points() {
   var five: uint8[32];
   var six: uint8[32];
@@ -339,16 +325,13 @@ fn internal_points() {
   six[31] = 6;
   tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 65);
   tc_ok("mulgen returns 65", crx_p256_mulgen(&a[0], &five[0], 32) == 65);
-  // mul of the generator agrees with mulgen.
   for i in 0..65 { b[i] = g[i]; }
   tc_ok("mul valid", crx_p256_mul(&b[0], 65, &five[0], 32) == 1);
   tc_ok("mul == mulgen", cr_equal(&a[0], &b[0], 65));
-  // A short scalar encoding is the same as a padded one.
   for i in 0..65 { b[i] = g[i]; }
   tc_ok("mul short scalar", crx_p256_mul(&b[0], 65, &five[31], 1) == 1);
   tc_ok("mul short scalar agrees", cr_equal(&a[0], &b[0], 65));
   tc_ok("mulgen short scalar", crx_p256_mulgen(&r[0], &five[31], 1) == 65 && cr_equal(&r[0], &a[0], 65));
-  // Invalid point and wrong length.
   for i in 0..65 { b[i] = g[i]; }
   b[64] = b[64] ^ 1;
   tc_ok("mul invalid point", crx_p256_mul(&b[0], 65, &five[0], 32) == 0);
@@ -383,13 +366,12 @@ fn internal_points() {
   for i in 0..65 { a[i] = p2[i]; }
   tc_ok("muladd equal summands", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &two[0], 32) == 1);
   tc_ok("muladd equal summands == 4G", cr_equal(&a[0], &p4[0], 65));
-  // Opposite summands: 1 * G + (n - 1) * G is the point at infinity.
+  // Opposite summands: 1 * G + (n minus 1) * G is the point at infinity.
   var nm1: uint8[32];
   crx_p256_order(&nm1[0]);
   nm1[31] = nm1[31] - 1;
   for i in 0..65 { a[i] = g[i]; }
   tc_ok("muladd opposite summands fails", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &nm1[0], 32) == 0);
-  // Invalid inputs.
   for i in 0..65 { a[i] = g[i]; }
   a[10] = a[10] ^ 1;
   tc_ok("muladd invalid A", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &two[0], 32) == 0);
@@ -399,10 +381,8 @@ fn internal_points() {
   tc_ok("muladd wrong length", crx_p256_muladd(&a[0], 0, 64, &one[0], 32, &two[0], 32) == 0);
 }
 
-// ---------------------------------------------------------------------------
-// 31-bit big integers against Python. Rows of tests/vectors/vec_i31, hex
-// fields joined by '|': op | modulus | a | b | e | expected. Unused fields
-// are empty. Integers are held in uint32 arrays of at most 80 words.
+// Rows of vec_i31, hex fields joined by '|': op | modulus | a | b | e | expected.
+// Unused fields are empty; integers are uint32 arrays of at most 80 words.
 
 const I31_WORDS: int32 = 80;
 
@@ -423,8 +403,7 @@ fn encoded_bits(bl: uint32) -> uint32 {
   return (((bl - 1) / 31) << 5) + ((bl - 1) % 31) + 1;
 }
 
-// Sets an integer to a hex value with the encoded bit length of the modulus
-// (so that it takes the modulus' number of words).
+// Sets an integer from hex, sized to the modulus' encoded bit length.
 fn load_sized(x: uint32*, hex: string, modbits: uint32) {
   var buf: uint8[300];
   var n: int64 = tc_unhex(hex, &buf[0], 300);
@@ -445,8 +424,7 @@ fn same_value(x: uint32*, hex: string) -> bool {
   var n: int64 = tc_unhex(hex, &want[0], 300);
   for i in 0..300 { got[i] = 0; }
   crx_i31_encode(&got[0], 300, x);
-  // got is the value zero-padded on the left to 300 bytes; want may be any
-  // length up to 300.
+  // got is zero-padded to 300 bytes; want may be up to 300 bytes long.
   var pad: int64 = 300 - n;
   for i in 0..pad {
     if (got[i] != 0) { return false; }
@@ -481,11 +459,9 @@ fn i31_row(r: int32, row: string) {
   }
 
   if (op == "rshift") {
-    // Checked on its own further down (see "rshift").
     return;
   }
   if (op == "decode") {
-    // a is decoded and encoded back into the requested length.
     crx_i31_decode(&x[0], &ab[0], al);
     tc_ok(label + " bit length", x[0] == encoded_bits(bits_of(&ab[0], al)));
     tc_ok(label, same_value(&x[0], want));
@@ -571,7 +547,6 @@ fn i31_row(r: int32, row: string) {
     for i in 0..160 { t1[i] = 0; t2[i] = 0; }
     crx_i31_modpow(&x[0], &eb[0], el, &m[0], m0i, &t1[0], &t2[0]);
     tc_ok(label, same_value(&x[0], want));
-    // The windowed version gives the same result.
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
     tc_ok(label + " opt", crx_i31_modpow_opt(&x[0], &eb[0], el, &m[0], m0i, &t3[0], 240) == 1);
     tc_ok(label + " opt value", same_value(&x[0], want));
@@ -665,7 +640,6 @@ fn i31_numbers() {
     var v: uint32[10];
     for i in 0..10 { v[i] = base[i]; }
     crx_i31_rshift(&v[0], s);
-    // Compare with a big-endian shift done on the bytes.
     var shifted: uint8[13];
     var carry: uint32 = 0;
     for i in 0..13 {
@@ -673,11 +647,8 @@ fn i31_numbers() {
       shifted[i] = (uint8)(((cur | (carry << 8)) >> (uint32)s) & 0xFF);
       carry = 0;
     }
-    // Long shift via 64-bit chunks is awkward on bytes; check the low word and
-    // the zero test instead.
     var low: uint64 = 0;
     for i in 5..13 { low = (low << 8) | (uint64)buf[i]; }
-    // The value's low 64 bits shifted right, joined with the bits above.
     var hi5: uint64 = 0;
     for i in 0..5 { hi5 = (hi5 << 8) | (uint64)buf[i]; }
     var lowshift: uint64 = (low >> (uint64)s) | (hi5 << (uint64)(64 - s));

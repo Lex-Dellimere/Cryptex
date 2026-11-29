@@ -1,7 +1,5 @@
-// XChaCha20-Poly1305: every libsodium-generated row of vec_aead.mettle
-// (key | nonce | ad | msg | ct||tag): encrypt matches, decrypt round-trips,
-// and a flipped bit in the ciphertext or the tag gives CR_E_VERIFY with the
-// output wiped.
+// XChaCha20-Poly1305 checks over the libsodium rows in vec_aead.mettle.
+
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_aead";
@@ -32,8 +30,6 @@ fn main() -> int32 {
     tc_rc("row {r}: decrypt", cr_aead_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key), CR_OK);
     tc_ok("row {r}: plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
 
-    // Flip one bit: in the tag for every row, and in the ciphertext when
-    // there is any.
     var bit: uint8 = (uint8)(1 << (r % 8));
     var k: int32 = 0;
     while (k < 2) {
