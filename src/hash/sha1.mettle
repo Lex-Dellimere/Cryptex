@@ -1,9 +1,8 @@
-// SHA-1 and HMAC-SHA1, internal and constant time. Kept for HOTP and TOTP (RFC 4226, 6238); broken for collisions.
+// SHA-1 and HMAC-SHA1 for HOTP and TOTP (RFC 4226, 6238), constant time; broken for collisions.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 
-/// internal: SHA-1 running state.
 export struct CrxSha1 {
   h: uint32[5];
   buf: uint8[64];
@@ -85,7 +84,6 @@ fn crx_sha1_block(s: CrxSha1*, blk: uint8*) {
   cr_wipe((uint8*)&w[0], 320);
 }
 
-/// internal: starts a SHA-1 computation.
 export fn crx_sha1_init(s: CrxSha1*) {
   s->h[0] = (uint32)0x67452301;
   s->h[1] = (uint32)0xefcdab89;
@@ -99,7 +97,6 @@ export fn crx_sha1_init(s: CrxSha1*) {
   s->total = 0;
 }
 
-/// internal: feeds n bytes into a SHA-1 computation.
 export fn crx_sha1_update(s: CrxSha1*, p: uint8*, n: int64) {
   s->total = s->total + (uint64)n;
   var pos: int64 = 0;
@@ -124,18 +121,24 @@ export fn crx_sha1_update(s: CrxSha1*, p: uint8*, n: int64) {
   }
 }
 
-/// internal: finishes SHA-1: writes 20 bytes to out, then wipes s.
+/// Writes 20 bytes to out, then wipes s.
 export fn crx_sha1_final(s: CrxSha1*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var i: int64 = s->buflen;
   s->buf[i] = 128;
   i = i + 1;
   if (i > 56) {
-    while (i < 64) { s->buf[i] = 0; i = i + 1; }
+    while (i < 64) {
+      s->buf[i] = 0;
+      i = i + 1;
+    }
     crx_sha1_block(s, &s->buf[0]);
     i = 0;
   }
-  while (i < 56) { s->buf[i] = 0; i = i + 1; }
+  while (i < 56) {
+    s->buf[i] = 0;
+    i = i + 1;
+  }
   crx_sha1_store64be(&s->buf[56], bits);
   crx_sha1_block(s, &s->buf[0]);
   for j in 0..5 {
@@ -144,7 +147,7 @@ export fn crx_sha1_final(s: CrxSha1*, out: uint8*) {
   cr_wipe((uint8*)s, 104);
 }
 
-/// internal: HMAC-SHA1 (RFC 2104) of msg under a key of any length; writes 20 bytes to out20.
+/// HMAC (RFC 2104); the key may be any length.
 export fn crx_hmac_sha1(out20: uint8*, key: uint8*, keylen: int64, msg: uint8*, n: int64) {
   var kb: uint8[64];
   for i in 0..64 {

@@ -1,4 +1,4 @@
-// Signed values: vectors computed with Python hmac, key rotation, tampering, expiry and argument checks.
+// Signed values against Python hmac vectors, plus key rotation, tampering, expiry and arguments.
 import "std/mem";
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -16,8 +16,8 @@ fn str_eq_buf(buf: uint8*, n: int64, want: string) -> bool {
   return true;
 }
 
-// Signs and compares with the expected "value.SIG" text; also checks that
-// nothing is written past the reported length.
+// Signs and compares with the expected "value.SIG" text.
+// Also checks that nothing is written past the reported length.
 fn sign_vec(label: string, key: CrKey32*, purpose: string, value: string, want: string) {
   var buf: uint8[300];
   tc_fill(&buf[0], 300, 90);
@@ -29,7 +29,15 @@ fn sign_vec(label: string, key: CrKey32*, purpose: string, value: string, want: 
   tc_ok(label + " sign no overrun", buf[n] == 90);
 }
 
-fn verify_ok(label: string, keys: CrKey32*, nkeys: int32, purpose: string, sv: string, want_value: string, want_idx: int32) {
+fn verify_ok(
+  label: string,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  sv: string,
+  want_value: string,
+  want_idx: int32
+) {
   var v: string = "x";
   var ki: int32 = 55;
   tc_rc(label + " verify rc", cr_signed_verify(&v, &ki, keys, nkeys, purpose, sv), CR_OK);
@@ -46,26 +54,57 @@ fn verify_fail(label: string, keys: CrKey32*, nkeys: int32, purpose: string, sv:
 }
 
 // Signs an expiring value and compares with the expected "value.EXP.SIG".
-fn until_vec(label: string, key: CrKey32*, purpose: string, value: string, expires: int64, want: string) {
+fn until_vec(
+  label: string,
+  key: CrKey32*,
+  purpose: string,
+  value: string,
+  expires: int64,
+  want: string
+) {
   var buf: uint8[300];
   tc_fill(&buf[0], 300, 90);
   var n: int64 = 77;
   var rc: int32 = cr_signed_sign_until(&buf[0], 300, &n, key, purpose, value, expires);
   tc_rc(label + " sign rc", rc, CR_OK);
-  tc_ok(label + " sign len", n == (int64)value.length + CR_SIGNED_UNTIL_EXTRA && n == (int64)want.length);
+  tc_ok(
+    label + " sign len",
+    n == (int64)value.length + CR_SIGNED_UNTIL_EXTRA && n == (int64)want.length
+  );
   tc_ok(label + " sign bytes", str_eq_buf(&buf[0], n, want));
   tc_ok(label + " sign no overrun", buf[n] == 90);
 }
 
-fn until_ok(label: string, keys: CrKey32*, nkeys: int32, purpose: string, sv: string, now: int64, want_value: string, want_idx: int32) {
+fn until_ok(
+  label: string,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  sv: string,
+  now: int64,
+  want_value: string,
+  want_idx: int32
+) {
   var v: string = "x";
   var ki: int32 = 55;
-  tc_rc(label + " verify rc", cr_signed_verify_until(&v, &ki, keys, nkeys, purpose, sv, now), CR_OK);
+  tc_rc(
+    label + " verify rc",
+    cr_signed_verify_until(&v, &ki, keys, nkeys, purpose, sv, now),
+    CR_OK
+  );
   tc_ok(label + " value", v == want_value);
   tc_ok(label + " key_index", ki == want_idx);
 }
 
-fn until_err(label: string, keys: CrKey32*, nkeys: int32, purpose: string, sv: string, now: int64, want_rc: int32) {
+fn until_err(
+  label: string,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  sv: string,
+  now: int64,
+  want_rc: int32
+) {
   var v: string = "x";
   var ki: int32 = 55;
   tc_rc(label + " rc", cr_signed_verify_until(&v, &ki, keys, nkeys, purpose, sv, now), want_rc);
@@ -109,14 +148,62 @@ fn main() -> int32 {
   verify_fail("v3 as remember", &keys[0], 1, "remember", v3);
   verify_fail("prefix purpose", &keys[0], 1, "rememb", v1);
 
-  verify_fail("value flipped", &keys[0], 1, "remember", "user:43.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
-  verify_fail("sig flipped", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHF");
-  verify_fail("sig first flipped", &keys[0], 1, "remember", "user:42.NZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
-  verify_fail("truncated", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH");
-  verify_fail("dot replaced", &keys[0], 1, "remember", "user:42_MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
-  verify_fail("sig with =", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH=");
-  verify_fail("sig with +", &keys[0], 1, "remember", "user:42.MZt+cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
-  verify_fail("extra char", &keys[0], 1, "remember", "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHEA");
+  verify_fail(
+    "value flipped",
+    &keys[0],
+    1,
+    "remember",
+    "user:43.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE"
+  );
+  verify_fail(
+    "sig flipped",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHF"
+  );
+  verify_fail(
+    "sig first flipped",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.NZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE"
+  );
+  verify_fail(
+    "truncated",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH"
+  );
+  verify_fail(
+    "dot replaced",
+    &keys[0],
+    1,
+    "remember",
+    "user:42_MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE"
+  );
+  verify_fail(
+    "sig with =",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH="
+  );
+  verify_fail(
+    "sig with +",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.MZt+cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE"
+  );
+  verify_fail(
+    "extra char",
+    &keys[0],
+    1,
+    "remember",
+    "user:42.MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHEA"
+  );
   verify_fail("too short", &keys[0], 1, "remember", ".MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuH");
   verify_fail("empty input", &keys[0], 1, "remember", "");
   verify_fail("no dot", &keys[0], 1, "remember", "MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
@@ -220,69 +307,247 @@ fn main() -> int32 {
 
   // The value is a view into the signed string.
   var uv: string = "x";
-  tc_rc("until null key_index", cr_signed_verify_until(&uv, 0, &keys[0], 1, "confirm-email", u1, exp0 - 1), CR_OK);
+  tc_rc(
+    "until null key_index",
+    cr_signed_verify_until(&uv, 0, &keys[0], 1, "confirm-email", u1, exp0 - 1),
+    CR_OK
+  );
   tc_ok("until null key_index value", uv == "user:42");
   tc_ok("until value borrows", (uint64)uv.chars == (uint64)u1.chars);
 
   // EXP is bound by the MAC: any change to it fails, even with an early now.
-  until_err("exp extended", &keys[0], 1, "confirm-email", "user:42.000000006955b901.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp far future", &keys[0], 1, "confirm-email", "user:42.00000000ffffffff.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp first digit", &keys[0], 1, "confirm-email", "user:42.100000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp uppercase", &keys[0], 1, "confirm-email", "user:42.000000006955B900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp non-hex", &keys[0], 1, "confirm-email", "user:42.00000000695gb900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp top bit set", &keys[0], 1, "confirm-email", "user:42.800000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("exp all f", &keys[0], 1, "confirm-email", "user:42.ffffffffffffffff.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("value flipped", &keys[0], 1, "confirm-email", "user:43.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
+  until_err(
+    "exp extended",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b901.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp far future",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.00000000ffffffff.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp first digit",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.100000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp uppercase",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955B900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp non-hex",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.00000000695gb900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp top bit set",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.800000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "exp all f",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.ffffffffffffffff.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "value flipped",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:43.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
 
   // Authenticity first: a bad SIG with a past expiry is VERIFY, not EXPIRED.
-  until_err("sig flipped, expired", &keys[0], 1, "confirm-email", "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEF", exp0 + 1000, CR_E_VERIFY);
+  until_err(
+    "sig flipped, expired",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEF",
+    exp0 + 1000,
+    CR_E_VERIFY
+  );
   until_err("wrong purpose, expired", &keys[0], 1, "other", u1, exp0 + 1000, CR_E_VERIFY);
   until_err("wrong key, expired", &keys[1], 1, "confirm-email", u1, exp0 + 1000, CR_E_VERIFY);
 
   until_err("until empty input", &keys[0], 1, "confirm-email", "", 0, CR_E_VERIFY);
-  until_err("until too short", &keys[0], 1, "confirm-email", ".000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE", 0, CR_E_VERIFY);
-  until_err("until first dot replaced", &keys[0], 1, "confirm-email", "user:42_000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("until second dot replaced", &keys[0], 1, "confirm-email", "user:42.000000006955b900_Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("until sig with =", &keys[0], 1, "confirm-email", "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE=", 0, CR_E_VERIFY);
-  until_err("until sig with +", &keys[0], 1, "confirm-email", "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG+5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("until sig truncated", &keys[0], 1, "confirm-email", "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE", 0, CR_E_VERIFY);
-  until_err("until exp 15 digits", &keys[0], 1, "confirm-email", "user:42.00000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
-  until_err("until exp 17 digits", &keys[0], 1, "confirm-email", "user:42.0000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU", 0, CR_E_VERIFY);
+  until_err(
+    "until too short",
+    &keys[0],
+    1,
+    "confirm-email",
+    ".000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until first dot replaced",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42_000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until second dot replaced",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900_Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until sig with =",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE=",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until sig with +",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG+5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until sig truncated",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBE",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until exp 15 digits",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.00000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
+  until_err(
+    "until exp 17 digits",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.0000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU",
+    0,
+    CR_E_VERIFY
+  );
 
   until_err("plain form as until", &keys[0], 1, "remember", v1, 0, CR_E_VERIFY);
   until_err("plain v4 as until", &keys[0], 1, "remember", v4, 0, CR_E_VERIFY);
   verify_fail("until form as plain", &keys[0], 1, "confirm-email", u1);
   verify_fail("until u3 as plain", &keys[0], 1, "confirm-email", u3);
-  verify_fail("until as plain, value is rest", &keys[0], 1, "confirm-email", "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU");
+  verify_fail(
+    "until as plain, value is rest",
+    &keys[0],
+    1,
+    "confirm-email",
+    "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU"
+  );
 
   // Capacity: exactly vlen + 61 works, one less is CR_E_SPACE.
   var ubuf: uint8[96];
   var un: int64 = 9;
   tc_fill(&ubuf[0], 96, 7);
-  tc_rc("until cap exact", cr_signed_sign_until(&ubuf[0], 68, &un, &keys[0], "confirm-email", "user:42", exp0), CR_OK);
+  tc_rc(
+    "until cap exact",
+    cr_signed_sign_until(&ubuf[0], 68, &un, &keys[0], "confirm-email", "user:42", exp0),
+    CR_OK
+  );
   tc_ok("until cap exact len", un == 68);
   tc_ok("until cap exact bytes", str_eq_buf(&ubuf[0], un, u1));
   tc_ok("until cap exact no overrun", ubuf[68] == 7);
   tc_fill(&ubuf[0], 96, 7);
   un = 9;
-  tc_rc("until cap short", cr_signed_sign_until(&ubuf[0], 67, &un, &keys[0], "confirm-email", "user:42", exp0), CR_E_SPACE);
+  tc_rc(
+    "until cap short",
+    cr_signed_sign_until(&ubuf[0], 67, &un, &keys[0], "confirm-email", "user:42", exp0),
+    CR_E_SPACE
+  );
   tc_ok("until cap short len 0", un == 0);
   tc_ok("until cap short untouched", ubuf[0] == 7 && ubuf[67] == 7);
-  tc_rc("until cap negative", cr_signed_sign_until(&ubuf[0], -1, &un, &keys[0], "confirm-email", "", exp0), CR_E_SPACE);
+  tc_rc(
+    "until cap negative",
+    cr_signed_sign_until(&ubuf[0], -1, &un, &keys[0], "confirm-email", "", exp0),
+    CR_E_SPACE
+  );
 
-  tc_rc("until sign null out_len", cr_signed_sign_until(&ubuf[0], 96, 0, &keys[0], "confirm-email", "a", exp0), CR_E_ARG);
+  tc_rc(
+    "until sign null out_len",
+    cr_signed_sign_until(&ubuf[0], 96, 0, &keys[0], "confirm-email", "a", exp0),
+    CR_E_ARG
+  );
   un = 9;
-  tc_rc("until sign null out", cr_signed_sign_until(0, 96, &un, &keys[0], "confirm-email", "a", exp0), CR_E_ARG);
+  tc_rc(
+    "until sign null out",
+    cr_signed_sign_until(0, 96, &un, &keys[0], "confirm-email", "a", exp0),
+    CR_E_ARG
+  );
   tc_ok("until sign null out len 0", un == 0);
   un = 9;
-  tc_rc("until sign null key", cr_signed_sign_until(&ubuf[0], 96, &un, 0, "confirm-email", "a", exp0), CR_E_ARG);
+  tc_rc(
+    "until sign null key",
+    cr_signed_sign_until(&ubuf[0], 96, &un, 0, "confirm-email", "a", exp0),
+    CR_E_ARG
+  );
   tc_ok("until sign null key len 0", un == 0);
   un = 9;
-  tc_rc("until sign empty purpose", cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], "", "a", exp0), CR_E_ARG);
+  tc_rc(
+    "until sign empty purpose",
+    cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], "", "a", exp0),
+    CR_E_ARG
+  );
   tc_ok("until sign empty purpose len 0", un == 0);
   un = 9;
   tc_fill(&ubuf[0], 96, 7);
-  tc_rc("until sign expires -1", cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], "confirm-email", "a", -1), CR_E_ARG);
+  tc_rc(
+    "until sign expires -1",
+    cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], "confirm-email", "a", -1),
+    CR_E_ARG
+  );
   tc_ok("until sign expires -1 len 0", un == 0 && ubuf[0] == 7);
 
   var q255: uint8* = (uint8*)malloc(256);
@@ -292,47 +557,98 @@ fn main() -> int32 {
   var qs255: string = str_from_bytes((cstring)q255, 255);
   var qs256: string = str_from_bytes((cstring)q256, 256);
   un = 9;
-  tc_rc("until purpose 256", cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], qs256, "a", exp0), CR_E_ARG);
+  tc_rc(
+    "until purpose 256",
+    cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], qs256, "a", exp0),
+    CR_E_ARG
+  );
   tc_ok("until purpose 256 len 0", un == 0);
-  tc_rc("until purpose 255", cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], qs255, "a", exp0), CR_OK);
+  tc_rc(
+    "until purpose 255",
+    cr_signed_sign_until(&ubuf[0], 96, &un, &keys[0], qs255, "a", exp0),
+    CR_OK
+  );
   tc_ok("until purpose 255 len", un == 62);
   var usv255: string = str_from_bytes((cstring)&ubuf[0], un);
   until_ok("until purpose 255", &keys[0], 1, qs255, usv255, exp0 - 1, "a", 0);
-  until_err("until purpose 255 vs 254", &keys[0], 1, str_from_bytes((cstring)q255, 254), usv255, exp0 - 1, CR_E_VERIFY);
+  until_err(
+    "until purpose 255 vs 254",
+    &keys[0],
+    1,
+    str_from_bytes((cstring)q255, 254),
+    usv255,
+    exp0 - 1,
+    CR_E_VERIFY
+  );
   var uv256: string = "x";
   var uk256: int32 = 55;
-  tc_rc("until verify purpose 256", cr_signed_verify_until(&uv256, &uk256, &keys[0], 1, qs256, usv255, 0), CR_E_ARG);
+  tc_rc(
+    "until verify purpose 256",
+    cr_signed_verify_until(&uv256, &uk256, &keys[0], 1, qs256, usv255, 0),
+    CR_E_ARG
+  );
   tc_ok("until verify purpose 256 out", uv256 == "" && uk256 == -1);
-  tc_rc("until verify purpose empty", cr_signed_verify_until(&uv256, &uk256, &keys[0], 1, "", u1, 0), CR_E_ARG);
+  tc_rc(
+    "until verify purpose empty",
+    cr_signed_verify_until(&uv256, &uk256, &keys[0], 1, "", u1, 0),
+    CR_E_ARG
+  );
   tc_ok("until verify purpose empty out", uv256 == "" && uk256 == -1);
   free(q255);
   free(q256);
 
   var uvv: string = "x";
   var uki: int32 = 55;
-  tc_rc("until verify nkeys 0", cr_signed_verify_until(&uvv, &uki, &keys[0], 0, "confirm-email", u1, 0), CR_E_ARG);
+  tc_rc(
+    "until verify nkeys 0",
+    cr_signed_verify_until(&uvv, &uki, &keys[0], 0, "confirm-email", u1, 0),
+    CR_E_ARG
+  );
   tc_ok("until verify nkeys 0 out", uvv == "" && uki == -1);
   uvv = "x";
   uki = 55;
-  tc_rc("until verify nkeys 9", cr_signed_verify_until(&uvv, &uki, &keys[0], 9, "confirm-email", u1, 0), CR_E_ARG);
+  tc_rc(
+    "until verify nkeys 9",
+    cr_signed_verify_until(&uvv, &uki, &keys[0], 9, "confirm-email", u1, 0),
+    CR_E_ARG
+  );
   tc_ok("until verify nkeys 9 out", uvv == "" && uki == -1);
   uvv = "x";
   uki = 55;
-  tc_rc("until verify null keys", cr_signed_verify_until(&uvv, &uki, 0, 1, "confirm-email", u1, 0), CR_E_ARG);
+  tc_rc(
+    "until verify null keys",
+    cr_signed_verify_until(&uvv, &uki, 0, 1, "confirm-email", u1, 0),
+    CR_E_ARG
+  );
   tc_ok("until verify null keys out", uvv == "" && uki == -1);
-  tc_rc("until verify null out_value", cr_signed_verify_until(0, &uki, &keys[0], 1, "confirm-email", u1, 0), CR_E_ARG);
+  tc_rc(
+    "until verify null out_value",
+    cr_signed_verify_until(0, &uki, &keys[0], 1, "confirm-email", u1, 0),
+    CR_E_ARG
+  );
 
   // A value containing '.' round-trips; so do large and edge expiries.
   var dn: int64 = 0;
   var dbuf: uint8[96];
-  tc_rc("dotted sign", cr_signed_sign_until(&dbuf[0], 96, &dn, &keys[0], "confirm-email", "a.b.c", exp0), CR_OK);
+  tc_rc(
+    "dotted sign",
+    cr_signed_sign_until(&dbuf[0], 96, &dn, &keys[0], "confirm-email", "a.b.c", exp0),
+    CR_OK
+  );
   tc_ok("dotted len", dn == 66);
   var dsv: string = str_from_bytes((cstring)&dbuf[0], dn);
   until_ok("dotted", &keys[0], 1, "confirm-email", dsv, exp0 - 1, "a.b.c", 0);
   until_err("dotted expired", &keys[0], 1, "confirm-email", dsv, exp0, CR_E_EXPIRED);
   var big: int64 = 9223372036854775807;
-  tc_rc("max expiry sign", cr_signed_sign_until(&dbuf[0], 96, &dn, &keys[0], "confirm-email", "a", big), CR_OK);
-  tc_ok("max expiry exp text", dbuf[2] == 55 && dbuf[3] == 102 && dbuf[17] == 102 && dbuf[18] == 46);
+  tc_rc(
+    "max expiry sign",
+    cr_signed_sign_until(&dbuf[0], 96, &dn, &keys[0], "confirm-email", "a", big),
+    CR_OK
+  );
+  tc_ok(
+    "max expiry exp text",
+    dbuf[2] == 55 && dbuf[3] == 102 && dbuf[17] == 102 && dbuf[18] == 46
+  );
   var bsv: string = str_from_bytes((cstring)&dbuf[0], dn);
   until_ok("max expiry", &keys[0], 1, "confirm-email", bsv, big - 1, "a", 0);
   until_err("max expiry at limit", &keys[0], 1, "confirm-email", bsv, big, CR_E_EXPIRED);
@@ -340,8 +656,21 @@ fn main() -> int32 {
   // Eight keys: the last one still matches the expiring form.
   var usv8: uint8[96];
   var un8: int64 = 0;
-  tc_rc("until sign with key 7", cr_signed_sign_until(&usv8[0], 96, &un8, &many[7], "confirm-email", "u", exp0), CR_OK);
-  until_ok("until key 7 of 8", &many[0], 8, "confirm-email", str_from_bytes((cstring)&usv8[0], un8), exp0 - 1, "u", 7);
+  tc_rc(
+    "until sign with key 7",
+    cr_signed_sign_until(&usv8[0], 96, &un8, &many[7], "confirm-email", "u", exp0),
+    CR_OK
+  );
+  until_ok(
+    "until key 7 of 8",
+    &many[0],
+    8,
+    "confirm-email",
+    str_from_bytes((cstring)&usv8[0], un8),
+    exp0 - 1,
+    "u",
+    7
+  );
 
   return tc_finish("signed");
 }

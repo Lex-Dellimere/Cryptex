@@ -1,7 +1,9 @@
-// AES-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at run time; constant time. Instructions the Mettle assembler lacks are db bytes from GNU as.
-// Ported from BearSSL (aes_x86ni.c, aes_x86ni_ctr.c, ghash_pclmul.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
+// AES-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at run time; constant time.
+// Instructions the Mettle assembler lacks are db bytes from GNU as.
+// Ported from BearSSL (aes_x86ni.c, aes_x86ni_ctr.c, ghash_pclmul.c), Copyright (c) 2016 Thomas
+// Pornin, MIT license; see NOTICE.
 
-/// internal: 1 if this CPU has AES-NI, PCLMULQDQ and SSSE3, else 0.
+/// 1 if this CPU has AES-NI, PCLMULQDQ and SSSE3, else 0.
 @naked export fn crx_aes_hw_available() -> uint32 {
   asm {
     push rbx
@@ -17,7 +19,7 @@
   }
 }
 
-/// internal: AES key schedule with AES-NI (encryption direction); rk needs 240 bytes.
+/// Encryption key schedule; rk needs 240 bytes.
 /// returns: the rounds (10 or 14), or 0 for a keylen other than 16 or 32 with rk untouched.
 @naked export fn crx_aes_hw_expand(rk: uint8*, key: uint8*, keylen: int64) -> uint32 {
   asm {
@@ -339,7 +341,7 @@
   }
 }
 
-/// internal: encrypts one 16-byte block with AES-NI; in16 and out16 may be the same.
+/// in16 and out16 may be the same.
 @naked export fn crx_aes_hw_encrypt_block(rk: uint8*, rounds: uint32, in16: uint8*, out16: uint8*) {
   asm {
     movdqu xmm0, [rdx]
@@ -366,8 +368,15 @@
   }
 }
 
-// CTR over whole blocks, four at a time; blk is 12 IV bytes then the 32-bit big-endian counter, wrapping modulo 2^32.
-@naked fn crx_aes_hw_ctr_blocks(rk: uint8*, rounds: uint32, blk: uint8*, src: uint8*, dst: uint8*, nblocks: int64) {
+// CTR over whole blocks, four per pass; blk is 12 IV bytes then a big-endian counter mod 2^32.
+@naked fn crx_aes_hw_ctr_blocks(
+  rk: uint8*,
+  rounds: uint32,
+  blk: uint8*,
+  src: uint8*,
+  dst: uint8*,
+  nblocks: int64
+) {
   asm {
     test r9, r9
     jz done
@@ -555,9 +564,17 @@
   }
 }
 
-/// internal: AES-CTR keystream XOR with AES-NI as GCM uses it (12-byte iv, 32-bit big-endian counter ctr).
+/// CTR mode as GCM uses it, with a 12-byte iv and a 32-bit big-endian counter ctr.
 /// returns: the counter after the last whole block, as crx_aes_ctr_xor does.
-export fn crx_aes_hw_ctr_xor(rk: uint8*, rounds: uint32, iv: uint8*, ctr: uint32, src: uint8*, dst: uint8*, len: int64) -> uint32 {
+export fn crx_aes_hw_ctr_xor(
+  rk: uint8*,
+  rounds: uint32,
+  iv: uint8*,
+  ctr: uint32,
+  src: uint8*,
+  dst: uint8*,
+  len: int64
+) -> uint32 {
   var blk: uint8[16];
   var tmp: uint8[16];
   var i: int64 = 0;
@@ -1037,7 +1054,7 @@ export fn crx_aes_hw_ctr_xor(rk: uint8*, rounds: uint32, iv: uint8*, ctr: uint32
   }
 }
 
-/// internal: GHASH update with PCLMULQDQ, same meaning as crx_ghash_ctmul64; y is all zero to start.
+/// Same contract as crx_ghash_ctmul64.
 export fn crx_ghash_hw(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   var tmp: uint8[16];
   var full: int64 = (len >> 4) << 4;

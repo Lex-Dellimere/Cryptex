@@ -1,4 +1,4 @@
-// MD5 and SHA-1 through the legacy API: RFC 1321 and FIPS 180-4 vectors, and the vec_md5 and vec_sha1 rows.
+// MD5 and SHA-1 through the legacy API: RFC 1321 and FIPS 180-4 vectors, vec_md5 and vec_sha1.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_md5";
@@ -68,7 +68,12 @@ fn rfc1321() {
   md5_row("rfc1321 a", "a".chars, 1, "0cc175b9c0f1b6a831c399e269772661");
   md5_row("rfc1321 abc", "abc".chars, 3, "900150983cd24fb0d6963f7d28e17f72");
   md5_row("rfc1321 message digest", "message digest".chars, 14, "f96b697d7cb7938d525a2f31aaf161d0");
-  md5_row("rfc1321 lower", "abcdefghijklmnopqrstuvwxyz".chars, 26, "c3fcd3d76192e4007dfb496cca67e13b");
+  md5_row(
+    "rfc1321 lower",
+    "abcdefghijklmnopqrstuvwxyz".chars,
+    26,
+    "c3fcd3d76192e4007dfb496cca67e13b"
+  );
   var alnum: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   md5_row("rfc1321 alnum", alnum.chars, (int64)alnum.length, "d174ab98d277d9f5a5611c2c9f419d9f");
   var digits: string = "1234567890";
@@ -137,7 +142,12 @@ fn errors() {
   tc_rc("sha1 negative n", cr_sha1(&d1, &m[0], -1), CR_E_ARG);
   tc_ok("sha1 error leaves out", tc_all_zero(&d1.b[0], 20));
   tc_rc("sha1 null msg n 0", cr_sha1(&d1, 0, 0), CR_OK);
-  tc_hex_eq("sha1 null msg n 0 is empty hash", &d1.b[0], 20, "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+  tc_hex_eq(
+    "sha1 null msg n 0 is empty hash",
+    &d1.b[0],
+    20,
+    "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  );
   tc_rc("sha1 init null", cr_sha1_init(0), CR_E_ARG);
   tc_rc("sha1 init", cr_sha1_init(&s1), CR_OK);
   tc_rc("sha1 update null st", cr_sha1_update(0, &m[0], 1), CR_E_ARG);

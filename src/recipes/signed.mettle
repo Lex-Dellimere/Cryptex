@@ -1,4 +1,5 @@
-// Signed values: "value.SIG" with an HMAC-SHA256 tag (RFC 2104) over le64(len(purpose)) || purpose || value.
+// Signed values "value.SIG", where SIG is HMAC-SHA256 (RFC 2104) over
+// le64(len(purpose)) || purpose || value.
 
 import "std/conv";
 import "cryptex/core/status";
@@ -13,7 +14,13 @@ export const CR_SIGNED_EXTRA: int64 = 44;
 export const CR_SIGNED_MAX_KEYS: int32 = 8;
 
 // The caller checks the purpose length (1..255).
-fn cr_signed_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, value: uint8*, vlen: int64) -> int32 {
+fn cr_signed_tag(
+  out: CrHmacSha256*,
+  key: CrKey32*,
+  purpose: string,
+  value: uint8*,
+  vlen: int64
+) -> int32 {
   var lb: uint8[8];
   var n: int64 = (int64)purpose.length;
   var i: int32 = 0;
@@ -35,10 +42,19 @@ fn cr_signed_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, value: uint
   return cr_hmac_sha256_final(&st, out);
 }
 
-/// Signs a value for a purpose: writes "value.SIG" with a 43-character base64url tag and no nul terminator.
+/// Signs a value for a purpose as "value.SIG" with a 43-character base64url tag.
+/// No nul terminator is written.
 /// The value is not encrypted: anyone can read it. out must not overlap value.
-/// returns: CR_OK with *out_len = value.length + 44; CR_E_ARG (purpose length outside 1..255); CR_E_SPACE.
-export fn cr_signed_sign(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string) -> int32 {
+/// returns: CR_OK with *out_len = value.length + 44;
+/// CR_E_ARG (purpose length outside 1..255); CR_E_SPACE.
+export fn cr_signed_sign(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  key: CrKey32*,
+  purpose: string,
+  value: string
+) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
   if (out == 0 || key == 0) { return CR_E_ARG; }
@@ -77,10 +93,20 @@ export fn cr_signed_sign(out: uint8*, out_cap: int64, out_len: int64*, key: CrKe
   return CR_OK;
 }
 
-/// Verifies "value.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation); all keys are tried with no early exit.
-/// purpose must equal the one used to sign. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
-/// returns: CR_OK with the value (a view into signed_value) and the matching key index; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
-export fn cr_signed_verify(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string) -> int32 {
+/// Verifies "value.SIG" against up to 8 keys: keys[0] is current, the rest are for rotation.
+/// All keys are tried with no early exit.
+/// purpose must equal the one used to sign. A key_index above 0 means an older key signed it:
+/// re-sign with keys[0]. Keep signed_value alive while the value is used.
+/// returns: CR_OK with the value (a view into signed_value) and the matching key index;
+/// CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
+export fn cr_signed_verify(
+  out_value: string*,
+  key_index: int32*,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  signed_value: string
+) -> int32 {
   if (out_value == 0) { return CR_E_ARG; }
   *out_value = "";
   if (key_index != 0) { *key_index = -1; }
@@ -123,7 +149,8 @@ export fn cr_signed_verify(out_value: string*, key_index: int32*, keys: CrKey32*
   return CR_OK;
 }
 
-/// The bytes cr_signed_sign_until adds to a value: '.', 16 hex digits, '.', and the 43-character tag.
+/// The bytes cr_signed_sign_until adds to a value:
+/// '.', 16 hex digits, '.', and the 43-character tag.
 export const CR_SIGNED_UNTIL_EXTRA: int64 = 61;
 
 fn cr_signed_le64(dst: uint8*, n: int64) {
@@ -139,7 +166,14 @@ fn cr_signed_le64(dst: uint8*, n: int64) {
 // HMAC over "cryptex/signed-until/v1" || le64(len(purpose)) || purpose || le64(expires) || value.
 // The prefix keeps it disjoint from the plain form.
 // The caller checks the purpose length (1..255) and expires >= 0.
-fn cr_signed_until_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, expires: int64, value: uint8*, vlen: int64) -> int32 {
+fn cr_signed_until_tag(
+  out: CrHmacSha256*,
+  key: CrKey32*,
+  purpose: string,
+  expires: int64,
+  value: uint8*,
+  vlen: int64
+) -> int32 {
   var dom: string = "cryptex/signed-until/v1";
   var lp: uint8[8];
   var le: uint8[8];
@@ -163,10 +197,21 @@ fn cr_signed_until_tag(out: CrHmacSha256*, key: CrKey32*, purpose: string, expir
   return cr_hmac_sha256_final(&st, out);
 }
 
-/// Signs a value with an expiry: writes "value.EXP.SIG", EXP being 16 lowercase hex digits of expires (Unix seconds).
-/// The value and expiry are not encrypted: anyone can read them. out must not overlap value. This form never verifies as the plain cr_signed_sign form.
-/// returns: CR_OK with *out_len = value.length + 61; CR_E_ARG (expires < 0, purpose length outside 1..255); CR_E_SPACE.
-export fn cr_signed_sign_until(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string, expires: int64) -> int32 {
+/// Signs a value with an expiry as "value.EXP.SIG".
+/// EXP is expires (Unix seconds) as 16 lowercase hex digits.
+/// The value and expiry are not encrypted: anyone can read them.
+/// out must not overlap value. This form never verifies as the plain cr_signed_sign form.
+/// returns: CR_OK with *out_len = value.length + 61;
+/// CR_E_ARG (expires < 0, purpose length outside 1..255); CR_E_SPACE.
+export fn cr_signed_sign_until(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  key: CrKey32*,
+  purpose: string,
+  value: string,
+  expires: int64
+) -> int32 {
   if (out_len == 0) { return CR_E_ARG; }
   *out_len = 0;
   if (out == 0 || key == 0) { return CR_E_ARG; }
@@ -218,10 +263,23 @@ export fn cr_signed_sign_until(out: uint8*, out_cap: int64, out_len: int64*, key
   return CR_OK;
 }
 
-/// Verifies "value.EXP.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation) and checks EXP against now.
-/// Pass now in the same units as expires. The expiry is checked only after a key matched. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
-/// returns: CR_OK with the value (a view into signed_value) and the matching key index; CR_E_EXPIRED if authentic but now >= expires; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
-export fn cr_signed_verify_until(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string, now: int64) -> int32 {
+/// Verifies "value.EXP.SIG" against up to 8 keys and checks EXP against now.
+/// keys[0] is current and the rest are for rotation.
+/// Pass now in the same units as expires. The expiry is checked only after a key matched.
+/// A key_index above 0 means an older key signed it: re-sign with keys[0].
+/// Keep signed_value alive while the value is used.
+/// returns: CR_OK with the value (a view into signed_value) and the matching key index;
+/// CR_E_EXPIRED if authentic but now >= expires; CR_E_VERIFY; CR_E_ARG.
+/// On error *out_value = "" and *key_index = -1.
+export fn cr_signed_verify_until(
+  out_value: string*,
+  key_index: int32*,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  signed_value: string,
+  now: int64
+) -> int32 {
   if (out_value == 0) { return CR_E_ARG; }
   *out_value = "";
   if (key_index != 0) { *key_index = -1; }

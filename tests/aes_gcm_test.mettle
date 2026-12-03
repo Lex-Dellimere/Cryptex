@@ -1,4 +1,4 @@
-// AES-128 and AES-256 GCM (NIST SP 800-38D) tests: FIPS 197 blocks, CAVP and Wycheproof rows, AES-NI against portable.
+// AES-GCM (NIST SP 800-38D) tests: FIPS 197 blocks, CAVP and Wycheproof rows, AES-NI vs portable.
 import "std/mem";
 import "cryptex/cryptex";
 import "cryptex/cipher/aes";
@@ -67,19 +67,35 @@ fn fips197_hw_block(label: string, keyhex: string, keylen: int64, want: string) 
 }
 
 fn fips197() {
-  fips197_block("C.1 AES-128", "000102030405060708090a0b0c0d0e0f00000000000000000000000000000000", 16,
-    "69c4e0d86a7b0430d8cdb78070b4c55a");
-  fips197_block("C.3 AES-256", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", 32,
-    "8ea2b7ca516745bfeafc49904b496089");
+  fips197_block(
+    "C.1 AES-128",
+    "000102030405060708090a0b0c0d0e0f00000000000000000000000000000000",
+    16,
+    "69c4e0d86a7b0430d8cdb78070b4c55a"
+  );
+  fips197_block(
+    "C.3 AES-256",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    32,
+    "8ea2b7ca516745bfeafc49904b496089"
+  );
   var key: uint8[32];
   var comp: uint64[30];
   tc_ok("keysched rejects 15 bytes", crx_aes_keysched(&comp[0], &key[0], 15) == 0);
   tc_ok("keysched takes 24 bytes", crx_aes_keysched(&comp[0], &key[0], 24) == 12);
   if (crx_aes_hw_available() == 1) {
-    fips197_hw_block("C.1 AES-128", "000102030405060708090a0b0c0d0e0f00000000000000000000000000000000", 16,
-      "69c4e0d86a7b0430d8cdb78070b4c55a");
-    fips197_hw_block("C.3 AES-256", "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", 32,
-      "8ea2b7ca516745bfeafc49904b496089");
+    fips197_hw_block(
+      "C.1 AES-128",
+      "000102030405060708090a0b0c0d0e0f00000000000000000000000000000000",
+      16,
+      "69c4e0d86a7b0430d8cdb78070b4c55a"
+    );
+    fips197_hw_block(
+      "C.3 AES-256",
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      32,
+      "8ea2b7ca516745bfeafc49904b496089"
+    );
     var rk: uint8[240];
     tc_ok("hw expand rejects 24 bytes", crx_aes_hw_expand(&rk[0], &key[0], 24) == 0);
     tc_ok("hw expand rejects 0 bytes", crx_aes_hw_expand(&rk[0], &key[0], 0) == 0);
@@ -137,19 +153,28 @@ fn ctr_vs_block() {
         crx_aes_encrypt_block(&sk[0], rounds, &want[nb * 16], &blk[0]);
         nb = nb + 1;
       }
-      var lens: int64[9] = [(int64)0, (int64)1, (int64)15, (int64)16, (int64)17, (int64)63, (int64)64, (int64)65, (int64)300];
+      var lens: int64[9] = [
+        (int64)0, (int64)1, (int64)15, (int64)16, (int64)17, (int64)63, (int64)64, (int64)65,
+        (int64)300
+      ];
       var li: int32 = 0;
       while (li < 9) {
         var n: int64 = lens[li];
         var next: uint32 = crx_aes_ctr_xor(&sk[0], rounds, &iv[0], cc, &ks[0], &zero[0], n);
         tc_ok("ctr keystream key {keylen} start {s} len {n}", cr_equal(&ks[0], &want[0], n));
-        tc_ok("ctr counter after key {keylen} start {s} len {n}", next == cc + (uint32)(n / 64 * 4 + n % 64 / 16));
+        tc_ok(
+          "ctr counter after key {keylen} start {s} len {n}",
+          next == cc + (uint32)(n / 64 * 4 + n % 64 / 16)
+        );
         if (crx_aes_hw_available() == 1) {
           tc_fill(&hks[0], 300, 255);
           var hnext: uint32 = crx_aes_hw_ctr_xor(&rk[0], rounds, &iv[0], cc, &zero[0], &hks[0], n);
           tc_ok("hw ctr keystream key {keylen} start {s} len {n}", cr_equal(&hks[0], &want[0], n));
           tc_ok("hw ctr counter key {keylen} start {s} len {n}", hnext == next);
-          tc_ok("hw ctr writes nothing past len key {keylen} start {s} len {n}", n == 300 || hks[n] == 255);
+          tc_ok(
+            "hw ctr writes nothing past len key {keylen} start {s} len {n}",
+            n == 300 || hks[n] == 255
+          );
         }
         li = li + 1;
       }
@@ -175,23 +200,38 @@ fn gcm_row(label: string, row: string, portable: bool) {
   var adlen: int64 = tc_unhex(tc_field(row, 2), &ad[0], 600);
   var plen: int64 = tc_unhex(tc_field(row, 3), &pt[0], 600);
   var wlen: int64 = tc_unhex(tc_field(row, 4), &want[0], 600);
-  tc_ok(label + " fields", (klen == 16 || klen == 32) && ivlen == 12 && adlen >= 0 && plen >= 0 && wlen >= 16);
+  tc_ok(
+    label + " fields",
+    (klen == 16 || klen == 32) && ivlen == 12 && adlen >= 0 && plen >= 0 && wlen >= 16
+  );
   tc_rc(label + " init", init_ctx(&ctx, &key[0], klen, portable), CR_OK);
   var n: int64 = 0;
   if (e == "v") {
     tc_ok(label + " lengths", wlen == plen + 16);
     tc_fill(&ct[0], 600, 255);
     var clen: int64 = 0;
-    tc_rc(label + " encrypt", cr_aes_gcm_encrypt(&ctx, &ct[0], 600, &clen, &pt[0], plen, &ad[0], adlen, &iv), CR_OK);
+    tc_rc(
+      label + " encrypt",
+      cr_aes_gcm_encrypt(&ctx, &ct[0], 600, &clen, &pt[0], plen, &ad[0], adlen, &iv),
+      CR_OK
+    );
     tc_ok(label + " ciphertext", clen == wlen && cr_equal(&ct[0], &want[0], wlen));
     tc_ok(label + " nothing past the tag", ct[wlen] == 255);
     tc_fill(&out[0], 600, 255);
-    tc_rc(label + " decrypt", cr_aes_gcm_decrypt(&ctx, &out[0], 600, &n, &want[0], wlen, &ad[0], adlen, &iv), CR_OK);
+    tc_rc(
+      label + " decrypt",
+      cr_aes_gcm_decrypt(&ctx, &out[0], 600, &n, &want[0], wlen, &ad[0], adlen, &iv),
+      CR_OK
+    );
     tc_ok(label + " plaintext", n == plen && cr_equal(&out[0], &pt[0], plen));
   } else {
     tc_fill(&out[0], 600, 255);
     n = 77;
-    tc_rc(label + " decrypt (invalid)", cr_aes_gcm_decrypt(&ctx, &out[0], 600, &n, &want[0], wlen, &ad[0], adlen, &iv), CR_E_VERIFY);
+    tc_rc(
+      label + " decrypt (invalid)",
+      cr_aes_gcm_decrypt(&ctx, &out[0], 600, &n, &want[0], wlen, &ad[0], adlen, &iv),
+      CR_E_VERIFY
+    );
     tc_ok(label + " no length", n == 0);
     tc_ok(label + " output wiped", tc_all_zero(&out[0], 600));
   }
@@ -234,22 +274,39 @@ fn in_place(portable: bool) {
   tc_fill(&iv.b[0], 12, 9);
   var keylen: int64 = 16;
   while (keylen <= 32) {
-    var lens: int64[8] = [(int64)0, (int64)1, (int64)15, (int64)16, (int64)17, (int64)64, (int64)100, (int64)184];
+    var lens: int64[8] = [
+      (int64)0, (int64)1, (int64)15, (int64)16, (int64)17, (int64)64, (int64)100, (int64)184
+    ];
     tc_rc("{pn} in place init", init_ctx(&ctx, &key[0], keylen, portable), CR_OK);
     var li: int32 = 0;
     while (li < 8) {
       var m: int64 = lens[li];
       var clen: int64 = 0;
       var plen: int64 = 0;
-      tc_rc("{pn} separate buffers encrypt len {m}", cr_aes_gcm_encrypt(&ctx, &ref[0], 200, &clen, &plain[0], m, &ad[0], 20, &iv), CR_OK);
+      tc_rc(
+        "{pn} separate buffers encrypt len {m}",
+        cr_aes_gcm_encrypt(&ctx, &ref[0], 200, &clen, &plain[0], m, &ad[0], 20, &iv),
+        CR_OK
+      );
       i = 0;
       while (i < 200) {
         buf[i] = plain[i];
         i = i + 1;
       }
-      tc_rc("{pn} in place encrypt len {m}", cr_aes_gcm_encrypt(&ctx, &buf[0], 200, &clen, &buf[0], m, &ad[0], 20, &iv), CR_OK);
-      tc_ok("{pn} in place encrypt matches len {m}", clen == m + 16 && cr_equal(&buf[0], &ref[0], m + 16));
-      tc_rc("{pn} in place decrypt len {m}", cr_aes_gcm_decrypt(&ctx, &buf[0], 200, &plen, &buf[0], clen, &ad[0], 20, &iv), CR_OK);
+      tc_rc(
+        "{pn} in place encrypt len {m}",
+        cr_aes_gcm_encrypt(&ctx, &buf[0], 200, &clen, &buf[0], m, &ad[0], 20, &iv),
+        CR_OK
+      );
+      tc_ok(
+        "{pn} in place encrypt matches len {m}",
+        clen == m + 16 && cr_equal(&buf[0], &ref[0], m + 16)
+      );
+      tc_rc(
+        "{pn} in place decrypt len {m}",
+        cr_aes_gcm_decrypt(&ctx, &buf[0], 200, &plen, &buf[0], clen, &ad[0], 20, &iv),
+        CR_OK
+      );
       tc_ok("{pn} in place decrypt matches len {m}", plen == m && cr_equal(&buf[0], &plain[0], m));
       // In place decrypt of a forgery wipes the buffer.
       i = 0;
@@ -259,7 +316,11 @@ fn in_place(portable: bool) {
       }
       buf[m + 15] = buf[m + 15] ^ 1;
       plen = 5;
-      tc_rc("{pn} in place forgery len {m}", cr_aes_gcm_decrypt(&ctx, &buf[0], 200, &plen, &buf[0], clen, &ad[0], 20, &iv), CR_E_VERIFY);
+      tc_rc(
+        "{pn} in place forgery len {m}",
+        cr_aes_gcm_decrypt(&ctx, &buf[0], 200, &plen, &buf[0], clen, &ad[0], 20, &iv),
+        CR_E_VERIFY
+      );
       tc_ok("{pn} in place forgery wiped len {m}", plen == 0 && tc_all_zero(&buf[0], 200));
       li = li + 1;
     }
@@ -297,8 +358,16 @@ fn many_messages(portable: bool) {
     var m: int64 = (int64)(round * 7);
     var clen: int64 = 0;
     var plen: int64 = 0;
-    tc_rc("{pn} many encrypt {round}", cr_aes_gcm_encrypt(&ctx, &ct[0], 320, &clen, &plain[0], m, &ad[0], 8, &iv), CR_OK);
-    tc_rc("{pn} many decrypt {round}", cr_aes_gcm_decrypt(&ctx, &back[0], 320, &plen, &ct[0], clen, &ad[0], 8, &iv), CR_OK);
+    tc_rc(
+      "{pn} many encrypt {round}",
+      cr_aes_gcm_encrypt(&ctx, &ct[0], 320, &clen, &plain[0], m, &ad[0], 8, &iv),
+      CR_OK
+    );
+    tc_rc(
+      "{pn} many decrypt {round}",
+      cr_aes_gcm_decrypt(&ctx, &back[0], 320, &plen, &ct[0], clen, &ad[0], 8, &iv),
+      CR_OK
+    );
     tc_ok("{pn} many roundtrip {round}", plen == m && cr_equal(&back[0], &plain[0], m));
     if (round == 0) {
       i = 0;
@@ -328,7 +397,11 @@ fn many_messages(portable: bool) {
         if (t == 5) { clen = clen - 1; }
         tc_fill(&back[0], 320, 255);
         plen = 3;
-        tc_rc("{pn} tamper {t}", cr_aes_gcm_decrypt(&ctx, &back[0], 320, &plen, &bad[0], clen, &ad[0], badad, &iv), CR_E_VERIFY);
+        tc_rc(
+          "{pn} tamper {t}",
+          cr_aes_gcm_decrypt(&ctx, &back[0], 320, &plen, &bad[0], clen, &ad[0], badad, &iv),
+          CR_E_VERIFY
+        );
         tc_ok("{pn} tamper {t} no output", plen == 0 && tc_all_zero(&back[0], 320));
         iv.b[0] = save;
         if (t == 5) { clen = clen + 1; }
@@ -337,7 +410,11 @@ fn many_messages(portable: bool) {
       key[5] = key[5] ^ 1;
       tc_rc("{pn} other key init", init_ctx(&ctx2, &key[0], 32, portable), CR_OK);
       key[5] = key[5] ^ 1;
-      tc_rc("{pn} other key", cr_aes_gcm_decrypt(&ctx2, &back[0], 320, &plen, &ct[0], clen, &ad[0], 8, &iv), CR_E_VERIFY);
+      tc_rc(
+        "{pn} other key",
+        cr_aes_gcm_decrypt(&ctx2, &back[0], 320, &plen, &ct[0], clen, &ad[0], 8, &iv),
+        CR_E_VERIFY
+      );
       cr_aes_gcm_wipe(&ctx2);
     }
     round = round + 1;
@@ -361,10 +438,18 @@ fn wiping_and_args(portable: bool) {
   tc_fill(&msg[0], 32, 6);
 
   // Not initialized: a zeroed context, and one after a failed init.
-  tc_rc("{pn} uninitialized encrypt", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} uninitialized encrypt",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv),
+    CR_E_ARG
+  );
   tc_ok("{pn} uninitialized encrypt no length", clen == 0);
   tc_fill(&out[0], 64, 255);
-  tc_rc("{pn} uninitialized decrypt", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 32, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} uninitialized decrypt",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 32, 0, 0, &iv),
+    CR_E_ARG
+  );
   tc_ok("{pn} uninitialized decrypt wipes", plen == 0 && tc_all_zero(&out[0], 64));
 
   tc_rc("{pn} keylen 24", init_ctx(&ctx, &key[0], 24, portable), CR_E_ARG);
@@ -373,14 +458,28 @@ fn wiping_and_args(portable: bool) {
   tc_rc("{pn} keylen -16", init_ctx(&ctx, &key[0], -16, portable), CR_E_ARG);
   tc_rc("{pn} null key", init_ctx(&ctx, 0, 16, portable), CR_E_ARG);
   tc_rc("{pn} null ctx", init_ctx(0, &key[0], 16, portable), CR_E_ARG);
-  tc_rc("{pn} failed init stays uninitialized", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} failed init stays uninitialized",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv),
+    CR_E_ARG
+  );
   tc_rc("{pn} init 16", init_ctx(&ctx, &key[0], 16, portable), CR_OK);
   tc_rc("{pn} usable", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_OK);
   tc_rc("{pn} failed re-init clears the context", init_ctx(&ctx, &key[0], 24, portable), CR_E_ARG);
-  tc_rc("{pn} cleared", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} cleared",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv),
+    CR_E_ARG
+  );
 
   tc_rc("{pn} init 32", init_ctx(&ctx, &key[0], 32, portable), CR_OK);
-  tc_ok("{pn} initialized context is not zero", !tc_all_zero((uint8*)&ctx.skey[0], 960) && !tc_all_zero(&ctx.h[0], 16) && ctx.ready == 1 && ctx.rounds == 14);
+  tc_ok(
+    "{pn} initialized context is not zero",
+    !tc_all_zero(
+      (uint8*)&ctx.skey[0],
+      960
+    ) && !tc_all_zero(&ctx.h[0], 16) && ctx.ready == 1 && ctx.rounds == 14
+  );
   if (portable) {
     tc_ok("{pn} forced portable", ctx.hw == 0);
   } else {
@@ -392,49 +491,156 @@ fn wiping_and_args(portable: bool) {
   tc_ok("{pn} wipe zeroes round keys", tc_all_zero((uint8*)&ctx.skey[0], 960));
   tc_ok("{pn} wipe zeroes H", tc_all_zero(&ctx.h[0], 16));
   tc_ok("{pn} wipe clears flags", ctx.ready == 0 && ctx.rounds == 0);
-  tc_rc("{pn} wiped context is unusable", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} wiped context is unusable",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv),
+    CR_E_ARG
+  );
   cr_aes_gcm_wipe(0);
 
   tc_rc("{pn} init 128", init_ctx(&ctx, &key[0], 16, portable), CR_OK);
-  tc_rc("{pn} encrypt exact fit", cr_aes_gcm_encrypt(&ctx, &ct[0], 48, &clen, &msg[0], 32, 0, 0, &iv), CR_OK);
+  tc_rc(
+    "{pn} encrypt exact fit",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 48, &clen, &msg[0], 32, 0, 0, &iv),
+    CR_OK
+  );
   tc_ok("{pn} encrypt exact fit length", clen == 48);
   clen = 5;
   tc_fill(&ct[0], 64, 7);
-  tc_rc("{pn} encrypt one byte short", cr_aes_gcm_encrypt(&ctx, &ct[0], 47, &clen, &msg[0], 32, 0, 0, &iv), CR_E_SPACE);
+  tc_rc(
+    "{pn} encrypt one byte short",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 47, &clen, &msg[0], 32, 0, 0, &iv),
+    CR_E_SPACE
+  );
   tc_ok("{pn} encrypt short: nothing written", clen == 0 && ct[0] == 7 && ct[46] == 7);
-  tc_rc("{pn} encrypt empty message", cr_aes_gcm_encrypt(&ctx, &ct[0], 16, &clen, 0, 0, 0, 0, &iv), CR_OK);
+  tc_rc(
+    "{pn} encrypt empty message",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 16, &clen, 0, 0, 0, 0, &iv),
+    CR_OK
+  );
   tc_ok("{pn} encrypt empty length", clen == 16);
-  tc_rc("{pn} encrypt null ct_len", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, 0, &msg[0], 1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt null ct", cr_aes_gcm_encrypt(&ctx, 0, 64, &clen, &msg[0], 1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt null ctx", cr_aes_gcm_encrypt(0, &ct[0], 64, &clen, &msg[0], 1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt null nonce", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, 0, 0, 0), CR_E_ARG);
-  tc_rc("{pn} encrypt null msg", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, 0, 1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt null ad", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, 0, 3, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt negative mlen", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], -1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt negative adlen", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, &msg[0], -1, &iv), CR_E_ARG);
-  tc_rc("{pn} encrypt negative cap", cr_aes_gcm_encrypt(&ctx, &ct[0], -1, &clen, &msg[0], 1, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} encrypt null ct_len",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, 0, &msg[0], 1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt null ct",
+    cr_aes_gcm_encrypt(&ctx, 0, 64, &clen, &msg[0], 1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt null ctx",
+    cr_aes_gcm_encrypt(0, &ct[0], 64, &clen, &msg[0], 1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt null nonce",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, 0, 0, 0),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt null msg",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, 0, 1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt null ad",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, 0, 3, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt negative mlen",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], -1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt negative adlen",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 1, &msg[0], -1, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} encrypt negative cap",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], -1, &clen, &msg[0], 1, 0, 0, &iv),
+    CR_E_ARG
+  );
   // The message size limit is checked before any byte is touched.
-  tc_rc("{pn} encrypt 2^36 - 31 bytes", cr_aes_gcm_encrypt(&ctx, &ct[0], 68719476720, &clen, &msg[0], 68719476705, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} encrypt 2^36 - 31 bytes",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 68719476720, &clen, &msg[0], 68719476705, 0, 0, &iv),
+    CR_E_ARG
+  );
   tc_ok("{pn} encrypt limit: no length", clen == 0);
 
-  tc_rc("{pn} encrypt for decrypt", cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 32, 0, 0, &iv), CR_OK);
-  tc_rc("{pn} decrypt exact fit", cr_aes_gcm_decrypt(&ctx, &out[0], 32, &plen, &ct[0], clen, 0, 0, &iv), CR_OK);
+  tc_rc(
+    "{pn} encrypt for decrypt",
+    cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 32, 0, 0, &iv),
+    CR_OK
+  );
+  tc_rc(
+    "{pn} decrypt exact fit",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 32, &plen, &ct[0], clen, 0, 0, &iv),
+    CR_OK
+  );
   tc_ok("{pn} decrypt exact fit length", plen == 32 && cr_equal(&out[0], &msg[0], 32));
   tc_fill(&out[0], 64, 255);
-  tc_rc("{pn} decrypt one byte short", cr_aes_gcm_decrypt(&ctx, &out[0], 31, &plen, &ct[0], clen, 0, 0, &iv), CR_E_SPACE);
-  tc_ok("{pn} decrypt short: wiped, no length", plen == 0 && tc_all_zero(&out[0], 31) && out[31] == 255);
+  tc_rc(
+    "{pn} decrypt one byte short",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 31, &plen, &ct[0], clen, 0, 0, &iv),
+    CR_E_SPACE
+  );
+  tc_ok(
+    "{pn} decrypt short: wiped, no length",
+    plen == 0 && tc_all_zero(&out[0], 31) && out[31] == 255
+  );
   tc_fill(&out[0], 64, 255);
-  tc_rc("{pn} decrypt shorter than a tag", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 15, 0, 0, &iv), CR_E_VERIFY);
+  tc_rc(
+    "{pn} decrypt shorter than a tag",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 15, 0, 0, &iv),
+    CR_E_VERIFY
+  );
   tc_ok("{pn} decrypt shorter than a tag wiped", tc_all_zero(&out[0], 64));
-  tc_rc("{pn} decrypt negative clen", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], -1, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} decrypt null pt_len", cr_aes_gcm_decrypt(&ctx, &out[0], 64, 0, &ct[0], clen, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} decrypt null pt", cr_aes_gcm_decrypt(&ctx, 0, 64, &plen, &ct[0], clen, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} decrypt null ct", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, 0, clen, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} decrypt null ctx", cr_aes_gcm_decrypt(0, &out[0], 64, &plen, &ct[0], clen, 0, 0, &iv), CR_E_ARG);
-  tc_rc("{pn} decrypt null nonce", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], clen, 0, 0, 0), CR_E_ARG);
-  tc_rc("{pn} decrypt null ad", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], clen, 0, 4, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} decrypt negative clen",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], -1, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null pt_len",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, 0, &ct[0], clen, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null pt",
+    cr_aes_gcm_decrypt(&ctx, 0, 64, &plen, &ct[0], clen, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null ct",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, 0, clen, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null ctx",
+    cr_aes_gcm_decrypt(0, &out[0], 64, &plen, &ct[0], clen, 0, 0, &iv),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null nonce",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], clen, 0, 0, 0),
+    CR_E_ARG
+  );
+  tc_rc(
+    "{pn} decrypt null ad",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], clen, 0, 4, &iv),
+    CR_E_ARG
+  );
   tc_fill(&out[0], 64, 255);
-  tc_rc("{pn} decrypt 2^36 - 31 bytes", cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 68719476721, 0, 0, &iv), CR_E_ARG);
+  tc_rc(
+    "{pn} decrypt 2^36 - 31 bytes",
+    cr_aes_gcm_decrypt(&ctx, &out[0], 64, &plen, &ct[0], 68719476721, 0, 0, &iv),
+    CR_E_ARG
+  );
   tc_ok("{pn} decrypt limit: wiped, no length", plen == 0 && tc_all_zero(&out[0], 64));
   cr_aes_gcm_wipe(&ctx);
 }
@@ -451,7 +657,10 @@ fn paths_agree() {
   var iv: CrNonce12;
   var ctxh: CrAesGcm;
   var ctxp: CrAesGcm;
-  var big: int64[8] = [(int64)1000, (int64)4095, (int64)4096, (int64)4097, (int64)16384, (int64)65535, (int64)65536, (int64)70000];
+  var big: int64[8] = [
+    (int64)1000, (int64)4095, (int64)4096, (int64)4097, (int64)16384, (int64)65535, (int64)65536,
+    (int64)70000
+  ];
   var kl: int32 = 0;
   while (kl < 2) {
     var keylen: int64 = 16;
@@ -475,42 +684,94 @@ fn paths_agree() {
       var cl1: int64 = 0;
       var cl2: int64 = 0;
       var pl: int64 = 0;
-      tc_rc("agree encrypt hw key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxh, cth, cap, &cl1, msg, n, ad, adlen, &iv), CR_OK);
-      tc_rc("agree encrypt portable key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxp, ctp, cap, &cl2, msg, n, ad, adlen, &iv), CR_OK);
-      tc_ok("agree ciphertext and tag key {keylen} len {n}", cl1 == n + 16 && cl2 == n + 16 && cr_equal(cth, ctp, n + 16));
+      tc_rc(
+        "agree encrypt hw key {keylen} len {n}",
+        cr_aes_gcm_encrypt(&ctxh, cth, cap, &cl1, msg, n, ad, adlen, &iv),
+        CR_OK
+      );
+      tc_rc(
+        "agree encrypt portable key {keylen} len {n}",
+        cr_aes_gcm_encrypt(&ctxp, ctp, cap, &cl2, msg, n, ad, adlen, &iv),
+        CR_OK
+      );
+      tc_ok(
+        "agree ciphertext and tag key {keylen} len {n}",
+        cl1 == n + 16 && cl2 == n + 16 && cr_equal(cth, ctp, n + 16)
+      );
       tc_fill(out, cap, 255);
-      tc_rc("agree portable decrypts hw key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, cth, cl1, ad, adlen, &iv), CR_OK);
+      tc_rc(
+        "agree portable decrypts hw key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, cth, cl1, ad, adlen, &iv),
+        CR_OK
+      );
       tc_ok("agree portable plaintext key {keylen} len {n}", pl == n && cr_equal(out, msg, n));
       tc_fill(out, cap, 255);
-      tc_rc("agree hw decrypts portable key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, ctp, cl2, ad, adlen, &iv), CR_OK);
+      tc_rc(
+        "agree hw decrypts portable key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, ctp, cl2, ad, adlen, &iv),
+        CR_OK
+      );
       tc_ok("agree hw plaintext key {keylen} len {n}", pl == n && cr_equal(out, msg, n));
       var i: int64 = 0;
       while (i < n) {
         out[i] = msg[i];
         i = i + 1;
       }
-      tc_rc("agree in place encrypt hw key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxh, out, cap, &cl1, out, n, ad, adlen, &iv), CR_OK);
+      tc_rc(
+        "agree in place encrypt hw key {keylen} len {n}",
+        cr_aes_gcm_encrypt(&ctxh, out, cap, &cl1, out, n, ad, adlen, &iv),
+        CR_OK
+      );
       tc_ok("agree in place encrypt hw key {keylen} len {n} matches", cr_equal(out, ctp, n + 16));
-      tc_rc("agree in place decrypt hw key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, out, cl1, ad, adlen, &iv), CR_OK);
-      tc_ok("agree in place decrypt hw key {keylen} len {n} matches", pl == n && cr_equal(out, msg, n));
+      tc_rc(
+        "agree in place decrypt hw key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, out, cl1, ad, adlen, &iv),
+        CR_OK
+      );
+      tc_ok(
+        "agree in place decrypt hw key {keylen} len {n} matches",
+        pl == n && cr_equal(out, msg, n)
+      );
       i = 0;
       while (i < n) {
         out[i] = msg[i];
         i = i + 1;
       }
-      tc_rc("agree in place encrypt portable key {keylen} len {n}", cr_aes_gcm_encrypt(&ctxp, out, cap, &cl1, out, n, ad, adlen, &iv), CR_OK);
-      tc_ok("agree in place encrypt portable key {keylen} len {n} matches", cr_equal(out, cth, n + 16));
-      tc_rc("agree in place decrypt portable key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, out, cl1, ad, adlen, &iv), CR_OK);
-      tc_ok("agree in place decrypt portable key {keylen} len {n} matches", pl == n && cr_equal(out, msg, n));
+      tc_rc(
+        "agree in place encrypt portable key {keylen} len {n}",
+        cr_aes_gcm_encrypt(&ctxp, out, cap, &cl1, out, n, ad, adlen, &iv),
+        CR_OK
+      );
+      tc_ok(
+        "agree in place encrypt portable key {keylen} len {n} matches",
+        cr_equal(out, cth, n + 16)
+      );
+      tc_rc(
+        "agree in place decrypt portable key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, out, cl1, ad, adlen, &iv),
+        CR_OK
+      );
+      tc_ok(
+        "agree in place decrypt portable key {keylen} len {n} matches",
+        pl == n && cr_equal(out, msg, n)
+      );
       var at: int64 = (int64)(rng_next() % (uint64)(n + 16));
       cth[at] = cth[at] ^ 4;
       tc_fill(out, cap, 255);
       pl = 9;
-      tc_rc("agree forgery hw key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, cth, n + 16, ad, adlen, &iv), CR_E_VERIFY);
+      tc_rc(
+        "agree forgery hw key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxh, out, cap, &pl, cth, n + 16, ad, adlen, &iv),
+        CR_E_VERIFY
+      );
       tc_ok("agree forgery hw wiped key {keylen} len {n}", pl == 0 && tc_all_zero(out, cap));
       tc_fill(out, cap, 255);
       pl = 9;
-      tc_rc("agree forgery portable key {keylen} len {n}", cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, cth, n + 16, ad, adlen, &iv), CR_E_VERIFY);
+      tc_rc(
+        "agree forgery portable key {keylen} len {n}",
+        cr_aes_gcm_decrypt(&ctxp, out, cap, &pl, cth, n + 16, ad, adlen, &iv),
+        CR_E_VERIFY
+      );
       tc_ok("agree forgery portable wiped key {keylen} len {n}", pl == 0 && tc_all_zero(out, cap));
       t = t + 1;
     }

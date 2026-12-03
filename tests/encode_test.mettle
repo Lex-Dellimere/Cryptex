@@ -6,12 +6,20 @@ import "tcheck";
 fn b64_is(label: string, raw: string, want: string) {
   var out: uint8[128];
   var n: int64 = 0;
-  tc_rc(label + " encode rc", cr_base64url_encode(&out[0], 128, &n, raw.chars, (int64)raw.length), CR_OK);
+  tc_rc(
+    label + " encode rc",
+    cr_base64url_encode(&out[0], 128, &n, raw.chars, (int64)raw.length),
+    CR_OK
+  );
   tc_ok(label + " encode", str_from_bytes((cstring)&out[0], n) == want && out[n] == 0);
   tc_ok(label + " cap", cr_base64url_encoded_cap((int64)raw.length) == (int64)want.length + 1);
   var back: uint8[128];
   var bn: int64 = 0;
-  tc_rc(label + " decode rc", cr_base64url_decode(&back[0], 128, &bn, want.chars, (int64)want.length), CR_OK);
+  tc_rc(
+    label + " decode rc",
+    cr_base64url_decode(&back[0], 128, &bn, want.chars, (int64)want.length),
+    CR_OK
+  );
   tc_ok(label + " decode", bn == (int64)raw.length && cr_equal(&back[0], raw.chars, bn));
 }
 
@@ -85,10 +93,36 @@ fn main() -> int32 {
     var en: int64 = 0;
     var dec: uint8[64];
     var dn: int64 = 0;
-    if (cr_hex_encode(&enc[0], 160, &en, &src[0], (int64)n) != CR_OK || en != (int64)n * 2) { all_ok = false; }
-    if (cr_hex_decode(&dec[0], 64, &dn, &enc[0], en) != CR_OK || dn != (int64)n || !cr_equal(&dec[0], &src[0], dn)) { all_ok = false; }
-    if (cr_base64url_encode(&enc[0], 160, &en, &src[0], (int64)n) != CR_OK || en + 1 != cr_base64url_encoded_cap((int64)n)) { all_ok = false; }
-    if (cr_base64url_decode(&dec[0], 64, &dn, &enc[0], en) != CR_OK || dn != (int64)n || !cr_equal(&dec[0], &src[0], dn)) { all_ok = false; }
+    if (cr_hex_encode(&enc[0], 160, &en, &src[0], (int64)n) != CR_OK || en != (int64)n * 2) {
+      all_ok = false;
+    }
+    if (cr_hex_decode(
+      &dec[0],
+      64,
+      &dn,
+      &enc[0],
+      en
+    ) != CR_OK || dn != (int64)n || !cr_equal(&dec[0], &src[0], dn)) {
+      all_ok = false;
+    }
+    if (cr_base64url_encode(
+      &enc[0],
+      160,
+      &en,
+      &src[0],
+      (int64)n
+    ) != CR_OK || en + 1 != cr_base64url_encoded_cap((int64)n)) {
+      all_ok = false;
+    }
+    if (cr_base64url_decode(
+      &dec[0],
+      64,
+      &dn,
+      &enc[0],
+      en
+    ) != CR_OK || dn != (int64)n || !cr_equal(&dec[0], &src[0], dn)) {
+      all_ok = false;
+    }
   }
   tc_ok("round trips 0..64", all_ok);
   return tc_finish("encode");

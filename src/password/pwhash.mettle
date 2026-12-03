@@ -1,4 +1,5 @@
-// Password hashing: Argon2id (RFC 9106) in the string form $argon2id$v=19$m=<m>,t=<t>,p=1$<salt b64>$<hash b64>, at most 127 bytes.
+// Argon2id (RFC 9106) password hashes as
+// $argon2id$v=19$m=<m>,t=<t>,p=1$<salt b64>$<hash b64>, at most 127 bytes.
 
 import "std/conv";
 import "cryptex/core/status";
@@ -10,7 +11,8 @@ import "cryptex/password/argon2";
 export const CR_PW_INTERACTIVE: int32 = 1;
 /// Preset with a higher margin: Argon2id t=3, m=256 MiB.
 export const CR_PW_MODERATE: int32 = 2;
-/// Preset for rarely used high-value secrets: Argon2id t=4, m=1 GiB; several seconds per hash, never for servers that hash on request.
+/// Preset for rarely used high-value secrets: Argon2id t=4, m=1 GiB; several seconds per hash,
+/// never for servers that hash on request.
 export const CR_PW_SENSITIVE: int32 = 3;
 
 // Preset costs: passes and memory in bytes.
@@ -25,7 +27,8 @@ const PW_SENSITIVE_MEM: uint64 = 1073741824;
 const PW_MAX_M_KIB: uint64 = 4194304;
 const PW_MAX_T: uint64 = 64;
 
-/// Reads the passes and memory in bytes of a preset; CR_E_ARG for an unknown preset or null pointer.
+/// Reads the passes and memory in bytes of a preset;
+/// CR_E_ARG for an unknown preset or null pointer.
 export fn cr_pwhash_preset_limits(preset: int32, ops: uint64*, mem: uint64*) -> int32 {
   if (ops == 0 || mem == 0) { return CR_E_ARG; }
   if (preset == CR_PW_INTERACTIVE) {
@@ -195,7 +198,8 @@ fn pw_dec(s: uint8*, n: int64, pos: int64*, out: uint64*) -> bool {
   return true;
 }
 
-// Strictly parses "$argon2id$v=19$m=<m>,t=<t>,p=1$<salt>$<hash>": 8 <= m <= 4194304, 1 <= t <= 64, salt 8..64 bytes, hash 16..64 bytes.
+// Strictly parses "$argon2id$v=19$m=<m>,t=<t>,p=1$<salt>$<hash>": 8 <= m <= 4194304, 1 <= t <= 64,
+// salt 8..64 bytes, hash 16..64 bytes.
 fn pw_parse(h: CrPwHash*, o: PwParsed*) -> bool {
   var s: uint8* = &h->b[0];
   var n: int64 = 0;
@@ -226,8 +230,10 @@ fn pw_parse(h: CrPwHash*, o: PwParsed*) -> bool {
 
 var g_cr_pw_empty: uint8[1];
 
-/// Hashes a password with Argon2id and a fresh random salt; the caller should wipe the password afterwards.
-/// returns: CR_OK; CR_E_ARG (null out, n < 0 or above 4294967295, unknown preset); CR_E_INTERNAL. On error out is all zeros.
+/// Hashes a password with Argon2id and a fresh random salt;
+/// the caller should wipe the password afterwards.
+/// returns: CR_OK; CR_E_ARG (null out, n < 0 or above 4294967295, unknown preset); CR_E_INTERNAL.
+/// On error out is all zeros.
 export fn cr_pwhash_str(out: CrPwHash*, pw: uint8*, n: int64, preset: int32) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   cr_wipe(&out->b[0], 128);
@@ -272,8 +278,10 @@ fn cr_pw_terminated(h: CrPwHash*) -> bool {
   return false;
 }
 
-/// Checks a password against a stored hash in constant time, using the costs and salt stored in the string.
-/// returns: true only if the password matches; false for a wrong password, a malformed or out-of-range hash (over 4 GiB or 64 passes), or an Argon2id failure.
+/// Checks a password against a stored hash in constant time.
+/// It uses the costs and salt stored in the string.
+/// returns: true only if the password matches; false for a wrong password, a malformed or
+/// out-of-range hash (over 4 GiB or 64 passes), or an Argon2id failure.
 export fn cr_pwhash_verify(h: CrPwHash*, pw: uint8*, n: int64) -> bool {
   if (h == 0 || n < 0 || (pw == 0 && n > 0)) { return false; }
   if (!cr_pw_terminated(h)) { return false; }
@@ -283,7 +291,16 @@ export fn cr_pwhash_verify(h: CrPwHash*, pw: uint8*, n: int64) -> bool {
   if (n == 0) { p = &g_cr_pw_empty[0]; }
   var got: uint8[64];
   var ok: bool = false;
-  var rc: int32 = crx_argon2id(&got[0], pr.hashlen, p, n, &pr.salt[0], pr.saltlen, (uint32)pr.t, (uint32)pr.m);
+  var rc: int32 = crx_argon2id(
+    &got[0],
+    pr.hashlen,
+    p,
+    n,
+    &pr.salt[0],
+    pr.saltlen,
+    (uint32)pr.t,
+    (uint32)pr.m
+  );
   if (rc == CR_OK) {
     ok = cr_equal(&got[0], &pr.hash[0], pr.hashlen);
   }
@@ -293,8 +310,10 @@ export fn cr_pwhash_verify(h: CrPwHash*, pw: uint8*, n: int64) -> bool {
   return ok;
 }
 
-/// Tells whether a stored hash should be replaced because it is not Argon2id as cr_pwhash_str writes it or its costs differ from the preset's.
-/// returns: false only for a well-formed hash with exactly the preset's costs; true otherwise, including malformed hashes.
+/// Tells whether a stored hash should be replaced because it is not Argon2id as cr_pwhash_str
+/// writes it or its costs differ from the preset's.
+/// returns: false only for a well-formed hash with exactly the preset's costs; true otherwise,
+/// including malformed hashes.
 export fn cr_pwhash_needs_rehash(h: CrPwHash*, preset: int32) -> bool {
   if (h == 0 || !cr_pw_terminated(h)) { return true; }
   var ops: uint64 = 0;
@@ -308,7 +327,8 @@ export fn cr_pwhash_needs_rehash(h: CrPwHash*, preset: int32) -> bool {
   return !same;
 }
 
-/// Views a hash as text (without the nul); the view borrows h and is empty if h is null or unterminated.
+/// Views a hash as text (without the nul);
+/// the view borrows h and is empty if h is null or unterminated.
 export fn cr_pwhash_text(h: CrPwHash*) -> string {
   if (h == 0 || !cr_pw_terminated(h)) { return str_from_bytes((cstring)0, 0); }
   var n: int64 = 0;
@@ -316,8 +336,10 @@ export fn cr_pwhash_text(h: CrPwHash*) -> string {
   return str_from_bytes((cstring)&h->b[0], n);
 }
 
-/// Loads a stored hash string into a CrPwHash; only the shape is checked here, cr_pwhash_verify parses the rest.
-/// returns: CR_OK; CR_E_ARG (null out); CR_E_DECODE if text cannot be an Argon2 string. On error out is all zeros.
+/// Loads a stored hash string into a CrPwHash;
+/// only the shape is checked here, cr_pwhash_verify parses the rest.
+/// returns: CR_OK; CR_E_ARG (null out); CR_E_DECODE if text cannot be an Argon2 string.
+/// On error out is all zeros.
 export fn cr_pwhash_from_text(out: CrPwHash*, text: string) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   cr_wipe(&out->b[0], 128);

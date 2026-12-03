@@ -1,5 +1,6 @@
-// AES (FIPS 197) in constant time without lookup tables: the bitsliced 64-bit code of BearSSL, four blocks at a time.
-// Ported from BearSSL (aes_ct64.c, aes_ct64_enc.c, aes_ct64_ctr.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
+// Bitsliced 64-bit AES (FIPS 197) from BearSSL, four blocks at a time; constant time, no tables.
+// Ported from BearSSL (aes_ct64.c, aes_ct64_enc.c, aes_ct64_ctr.c), Copyright (c) 2016 Thomas
+// Pornin, MIT license; see NOTICE.
 
 import "cryptex/core/util";
 import "cryptex/cipher/chacha";
@@ -15,9 +16,9 @@ var g_crx_aes_rcon: uint32[10] = [
   return (y << 16) | (y >> 16);
 }
 
-/// internal: the AES S-box on eight bitsliced words, q[0] the low bit plane (Boyar-Peralta circuit, in place).
+/// S-box on eight bitsliced words in place; q[0] is the low bit plane.
 export fn crx_aes_bitslice_sbox(q: uint64*) {
-  // Boyar and Peralta circuit (eprint.iacr.org/2009/191.pdf); x inputs and s outputs are numbered high bit first.
+  // Boyar-Peralta circuit (eprint.iacr.org/2009/191.pdf), x inputs and s outputs high bit first.
   var x0: uint64 = q[7];
   var x1: uint64 = q[6];
   var x2: uint64 = q[5];
@@ -179,7 +180,7 @@ export fn crx_aes_bitslice_sbox(q: uint64*) {
   q[j] = ((a & (uint64)0xF0F0F0F0F0F0F0F0) >> 4) | (b & (uint64)0xF0F0F0F0F0F0F0F0);
 }
 
-/// internal: transposes the 8x8 bit matrix in q[0..8) between interleaved and bitsliced form (its own inverse).
+/// Transposes q[0..8) between interleaved and bitsliced form; it is its own inverse.
 export fn crx_aes_ortho(q: uint64*) {
   crx_aes_swap2(q, 0, 1);
   crx_aes_swap2(q, 2, 3);
@@ -197,7 +198,7 @@ export fn crx_aes_ortho(q: uint64*) {
   crx_aes_swap8(q, 3, 7);
 }
 
-/// internal: spreads the little-endian words w[0..4) into *q0 and *q1, bytes of the same column 16 bits apart.
+/// Spreads little-endian w[0..4) into *q0 and *q1, bytes of one column 16 bits apart.
 export fn crx_aes_interleave_in(q0: uint64*, q1: uint64*, w: uint32*) {
   var x0: uint64 = (uint64)w[0];
   var x1: uint64 = (uint64)w[1];
@@ -223,7 +224,6 @@ export fn crx_aes_interleave_in(q0: uint64*, q1: uint64*, w: uint32*) {
   *q1 = x1 | (x3 << 8);
 }
 
-/// internal: the inverse of crx_aes_interleave_in.
 export fn crx_aes_interleave_out(w: uint32*, q0: uint64, q1: uint64) {
   var x0: uint64 = q0 & (uint64)0x00FF00FF00FF00FF;
   var x1: uint64 = q1 & (uint64)0x00FF00FF00FF00FF;
@@ -259,7 +259,8 @@ fn crx_aes_sub_word(x: uint32) -> uint32 {
   return r;
 }
 
-/// internal: computes the compact round keys of a 16-, 24- or 32-byte key into comp_skey (30 words); returns the rounds, or 0 for another key_len.
+/// comp_skey gets 30 words; key_len is 16, 24 or 32.
+/// returns: the rounds, or 0 for another key_len.
 export fn crx_aes_keysched(comp_skey: uint64*, key: uint8*, key_len: int64) -> uint32 {
   var num_rounds: int32 = 0;
   if (key_len == 16) {
@@ -329,7 +330,7 @@ export fn crx_aes_keysched(comp_skey: uint64*, key: uint8*, key_len: int64) -> u
   return (uint32)num_rounds;
 }
 
-/// internal: expands the compact round keys into bitsliced form; skey holds 8 * (num_rounds + 1) words, at most 120.
+/// skey gets 8 * (num_rounds + 1) words, at most 120.
 export fn crx_aes_skey_expand(skey: uint64*, num_rounds: uint32, comp_skey: uint64*) {
   var n: int32 = (int32)((num_rounds + (uint32)1) << 1);
   var u: int32 = 0;
@@ -413,7 +414,7 @@ export fn crx_aes_skey_expand(skey: uint64*, num_rounds: uint32, comp_skey: uint
   q[7] = q6 ^ r6 ^ r7 ^ crx_aes_rotr32(q7 ^ r7);
 }
 
-/// internal: encrypts the eight bitsliced words q (four blocks) in place with skey; num_rounds is 10, 12 or 14.
+/// Encrypts four blocks in q in place; num_rounds is 10, 12 or 14.
 export fn crx_aes_bitslice_encrypt(num_rounds: uint32, skey: uint64*, q: uint64*) {
   crx_aes_add_round_key(q, skey);
   var u: int32 = 1;
@@ -430,7 +431,7 @@ export fn crx_aes_bitslice_encrypt(num_rounds: uint32, skey: uint64*, q: uint64*
   crx_aes_add_round_key(q, &skey[nr << 3]);
 }
 
-/// internal: encrypts one 16-byte block (FIPS 197) with the expanded round keys; dst may equal src.
+/// dst may equal src.
 export fn crx_aes_encrypt_block(skey: uint64*, num_rounds: uint32, dst: uint8*, src: uint8*) {
   var q: uint64[8];
   var w: uint32[4];
@@ -457,8 +458,17 @@ export fn crx_aes_encrypt_block(skey: uint64*, num_rounds: uint32, dst: uint8*, 
   cr_wipe((uint8*)&w[0], 16);
 }
 
-/// internal: AES-CTR XOR as GCM uses it: 12-byte iv then 32-bit big-endian counter cc; returns the counter after the last block started.
-export fn crx_aes_ctr_xor(skey: uint64*, num_rounds: uint32, iv: uint8*, cc: uint32, dst: uint8*, src: uint8*, len: int64) -> uint32 {
+/// CTR mode as GCM uses it, with a 12-byte iv and a 32-bit big-endian counter cc.
+/// returns: the counter after the last block started.
+export fn crx_aes_ctr_xor(
+  skey: uint64*,
+  num_rounds: uint32,
+  iv: uint8*,
+  cc: uint32,
+  dst: uint8*,
+  src: uint8*,
+  len: int64
+) -> uint32 {
   var ivw: uint32[16];
   var q: uint64[8];
   var w: uint32[16];

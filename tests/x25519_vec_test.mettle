@@ -1,4 +1,4 @@
-// X25519 checks against the libsodium rows in vec_x25519.mettle, and the RFC 7748 section 5.2 iteration.
+// X25519 against the libsodium rows in vec_x25519.mettle and the RFC 7748 5.2 iteration.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_x25519";
@@ -37,9 +37,19 @@ fn main() -> int32 {
       k.b[i] = next.b[i];
     }
     if (it == 1) {
-      tc_hex_eq("rfc7748 iterated x1", &k.b[0], 32, "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079");
+      tc_hex_eq(
+        "rfc7748 iterated x1",
+        &k.b[0],
+        32,
+        "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079"
+      );
     }
   }
-  tc_hex_eq("rfc7748 iterated x1000", &k.b[0], 32, "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51");
+  tc_hex_eq(
+    "rfc7748 iterated x1000",
+    &k.b[0],
+    32,
+    "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51"
+  );
   return tc_finish("x25519_vec");
 }

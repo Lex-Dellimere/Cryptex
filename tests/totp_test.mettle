@@ -1,4 +1,4 @@
-// SHA-1 and HMAC-SHA1 (RFC 2202, FIPS 180-4), HOTP, TOTP, base32 and the otpauth URI against RFC vectors.
+// SHA-1, HMAC-SHA1 (RFC 2202, FIPS 180-4), HOTP, TOTP, base32 and otpauth URIs on RFC vectors.
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
@@ -76,9 +76,23 @@ fn check_rfc2202() {
   var msg: uint8[80];
   // RFC 2202 case 1
   tc_fill(&key[0], 20, 11);
-  hmac_check("2202 case 1", &key[0], 20, "Hi There".chars, 8, "b617318655057264e28bc0b6fb378c8ef146be00");
+  hmac_check(
+    "2202 case 1",
+    &key[0],
+    20,
+    "Hi There".chars,
+    8,
+    "b617318655057264e28bc0b6fb378c8ef146be00"
+  );
   // RFC 2202 case 2
-  hmac_check("2202 case 2", "Jefe".chars, 4, "what do ya want for nothing?".chars, 28, "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+  hmac_check(
+    "2202 case 2",
+    "Jefe".chars,
+    4,
+    "what do ya want for nothing?".chars,
+    28,
+    "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79"
+  );
   // RFC 2202 case 3
   tc_fill(&key[0], 20, 170);
   tc_fill(&msg[0], 50, 221);
@@ -91,13 +105,34 @@ fn check_rfc2202() {
   hmac_check("2202 case 4", &key[0], 25, &msg[0], 50, "4c9007f4026250c6bc8414f9bf50c86c2d7235da");
   // RFC 2202 case 5: the full 20 bytes; the RFC also lists the 96-bit prefix.
   tc_fill(&key[0], 20, 12);
-  hmac_check("2202 case 5", &key[0], 20, "Test With Truncation".chars, 20, "4c1a03424b55e07fe7f27be1d58bb9324a9a5a04");
+  hmac_check(
+    "2202 case 5",
+    &key[0],
+    20,
+    "Test With Truncation".chars,
+    20,
+    "4c1a03424b55e07fe7f27be1d58bb9324a9a5a04"
+  );
   // RFC 2202 case 6
   tc_fill(&key[0], 80, 170);
-  hmac_check("2202 case 6", &key[0], 80, "Test Using Larger Than Block-Size Key - Hash Key First".chars, 54, "aa4ae5e15272d00e95705637ce8a3b55ed402112");
+  hmac_check(
+    "2202 case 6",
+    &key[0],
+    80,
+    "Test Using Larger Than Block-Size Key - Hash Key First".chars,
+    54,
+    "aa4ae5e15272d00e95705637ce8a3b55ed402112"
+  );
   // RFC 2202 case 7
   var long: string = "Test Using Larger Than Block-Size Key and Larger Than One Block-Size Data";
-  hmac_check("2202 case 7", &key[0], 80, long.chars, (int64)long.length, "e8e99d0f45237d786d6bbaa7965c7808bbff1a91");
+  hmac_check(
+    "2202 case 7",
+    &key[0],
+    80,
+    long.chars,
+    (int64)long.length,
+    "e8e99d0f45237d786d6bbaa7965c7808bbff1a91"
+  );
 }
 
 fn check_hotp() {
@@ -133,8 +168,14 @@ fn check_hotp() {
 
 fn check_totp() {
   var sec: string = "12345678901234567890";
-  var times: int64[6] = [(int64)59, (int64)1111111109, (int64)1111111111, (int64)1234567890, (int64)2000000000, (int64)20000000000];
-  var want: uint32[6] = [(uint32)94287082, (uint32)7081804, (uint32)14050471, (uint32)89005924, (uint32)69279037, (uint32)65353130];
+  var times: int64[6] = [
+    (int64)59, (int64)1111111109, (int64)1111111111, (int64)1234567890, (int64)2000000000,
+    (int64)20000000000
+  ];
+  var want: uint32[6] = [
+    (uint32)94287082, (uint32)7081804, (uint32)14050471, (uint32)89005924, (uint32)69279037,
+    (uint32)65353130
+  ];
   for i in 0..6 {
     var code: uint32 = 0;
     tc_rc("totp rc {i}", cr_totp(&code, sec.chars, 20, times[i], 30, 8), CR_OK);
@@ -161,7 +202,10 @@ fn check_verify() {
   tc_ok("verify previous window 1", cr_totp_verify("94287082", sec.chars, 20, 89, 30, 8, 1, &step));
   tc_ok("verify previous step", step == 1);
   step = 77;
-  tc_ok("verify previous window 0", !cr_totp_verify("94287082", sec.chars, 20, 89, 30, 8, 0, &step));
+  tc_ok(
+    "verify previous window 0",
+    !cr_totp_verify("94287082", sec.chars, 20, 89, 30, 8, 0, &step)
+  );
   tc_ok("verify miss step", step == -1);
   // And one step earlier (time 29 is step 0, the code is for step 1).
   step = 77;
@@ -180,12 +224,21 @@ fn check_verify() {
   tc_ok("verify bad time", !cr_totp_verify("94287082", sec.chars, 20, -1, 30, 8, 0, &step));
   tc_ok("verify null secret", !cr_totp_verify("94287082", 0, 20, 59, 30, 8, 0, &step));
   // A leading-zero code: 07081804 at time 1111111109 (RFC 6238).
-  tc_ok("verify leading zero", cr_totp_verify("07081804", sec.chars, 20, 1111111109, 30, 8, 0, &step));
-  tc_ok("verify leading zero stripped", !cr_totp_verify("7081804", sec.chars, 20, 1111111109, 30, 8, 0, &step));
+  tc_ok(
+    "verify leading zero",
+    cr_totp_verify("07081804", sec.chars, 20, 1111111109, 30, 8, 0, &step)
+  );
+  tc_ok(
+    "verify leading zero stripped",
+    !cr_totp_verify("7081804", sec.chars, 20, 1111111109, 30, 8, 0, &step)
+  );
   // Early in the epoch the window never looks below step 0.
   var code: uint32 = 0;
   cr_totp(&code, sec.chars, 20, 0, 30, 6);
-  tc_ok("verify at epoch", cr_totp_verify("755224", sec.chars, 20, 0, 30, 6, 10, &step) || code != 755224);
+  tc_ok(
+    "verify at epoch",
+    cr_totp_verify("755224", sec.chars, 20, 0, 30, 6, 10, &step) || code != 755224
+  );
   // The 6-digit code for step 1 (time 59) against a window of 10 at time 59.
   var c6: uint32 = 0;
   cr_totp(&c6, sec.chars, 20, 59, 30, 6);
@@ -232,7 +285,9 @@ fn check_base32() {
   tc_ok("b32 pasted value", mem_equal(&out[0], "foobar".chars, 6));
 
   // Rejections: out is wiped, *out_len = 0.
-  var rejects: string[8] = ["MZXW6YTBOI==", "MZXW6YTB1", "MZ", "MZXW6Y", "MZXW6YTB1O", "M", "MZX", "MZXW6YT\n"];
+  var rejects: string[8] = [
+    "MZXW6YTBOI==", "MZXW6YTB1", "MZ", "MZXW6Y", "MZXW6YTB1O", "M", "MZX", "MZXW6YT\n"
+  ];
   for i in 0..8 {
     tc_fill(&out[0], 32, 170);
     ol = 99;
@@ -261,7 +316,10 @@ fn check_base32() {
   var t: uint8[33];
   tc_rc("b32 20 bytes", cr_totp_secret_text(&t[0], 33, &ol, sec.chars, 20), CR_OK);
   tc_ok("b32 20 bytes len", ol == 32);
-  tc_ok("b32 20 bytes text", str_from_bytes((cstring)&t[0], ol) == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+  tc_ok(
+    "b32 20 bytes text",
+    str_from_bytes((cstring)&t[0], ol) == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+  );
   tc_rc("b32 enc null out_len", cr_totp_secret_text(&t[0], 33, 0, sec.chars, 20), CR_E_ARG);
   tc_rc("b32 enc null secret", cr_totp_secret_text(&t[0], 33, &ol, 0, 20), CR_E_ARG);
 }
@@ -270,7 +328,11 @@ fn check_uri() {
   var want: string = "otpauth://totp/Mettle%20Registry:nox%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Mettle%20Registry&algorithm=SHA1&digits=6&period=30";
   var out: uint8[256];
   var l: int64 = 0;
-  tc_rc("uri rc", cr_totp_uri(&out[0], 256, &l, "Mettle Registry", "nox@example.com", "JBSWY3DPEHPK3PXP", 6, 30), CR_OK);
+  tc_rc(
+    "uri rc",
+    cr_totp_uri(&out[0], 256, &l, "Mettle Registry", "nox@example.com", "JBSWY3DPEHPK3PXP", 6, 30),
+    CR_OK
+  );
   tc_ok("uri len", l == (int64)want.length);
   tc_ok("uri text", str_from_bytes((cstring)&out[0], l) == want);
   tc_ok("uri nul", out[l] == 0);
@@ -278,10 +340,27 @@ fn check_uri() {
   // Exact capacity fits, one less does not and writes nothing.
   var tight: uint8[200];
   tc_fill(&tight[0], 200, 170);
-  tc_rc("uri exact cap", cr_totp_uri(&tight[0], l + 1, &l, "Mettle Registry", "nox@example.com", "JBSWY3DPEHPK3PXP", 6, 30), CR_OK);
+  tc_rc(
+    "uri exact cap",
+    cr_totp_uri(
+      &tight[0],
+      l + 1,
+      &l,
+      "Mettle Registry",
+      "nox@example.com",
+      "JBSWY3DPEHPK3PXP",
+      6,
+      30
+    ),
+    CR_OK
+  );
   var l2: int64 = 99;
   tc_fill(&tight[0], 200, 170);
-  tc_rc("uri space", cr_totp_uri(&tight[0], l, &l2, "Mettle Registry", "nox@example.com", "JBSWY3DPEHPK3PXP", 6, 30), CR_E_SPACE);
+  tc_rc(
+    "uri space",
+    cr_totp_uri(&tight[0], l, &l2, "Mettle Registry", "nox@example.com", "JBSWY3DPEHPK3PXP", 6, 30),
+    CR_E_SPACE
+  );
   tc_ok("uri space len", l2 == 0);
   var untouched: bool = true;
   for i in 0..200 {
@@ -290,11 +369,30 @@ fn check_uri() {
   tc_ok("uri space untouched", untouched);
 
   tc_rc("uri 8/60", cr_totp_uri(&out[0], 256, &l, "a.b-c_d~", "x/y&z", "AAAA", 8, 60), CR_OK);
-  tc_ok("uri 8/60 text", str_from_bytes((cstring)&out[0], l) == "otpauth://totp/a.b-c_d~:x%2Fy%26z?secret=AAAA&issuer=a.b-c_d~&algorithm=SHA1&digits=8&period=60");
+  tc_ok(
+    "uri 8/60 text",
+    str_from_bytes(
+      (cstring)&out[0],
+      l
+    ) ==
+      "otpauth://totp/a.b-c_d~:x%2Fy%26z?secret=AAAA&issuer=a.b-c_d~&algorithm=SHA1&digits=8&period=60"
+  );
   tc_rc("uri period 1", cr_totp_uri(&out[0], 256, &l, "I", "A", "AAAA", 6, 1), CR_OK);
-  tc_ok("uri period 1 text", str_from_bytes((cstring)&out[0], l) == "otpauth://totp/I:A?secret=AAAA&issuer=I&algorithm=SHA1&digits=6&period=1");
+  tc_ok(
+    "uri period 1 text",
+    str_from_bytes(
+      (cstring)&out[0],
+      l
+    ) == "otpauth://totp/I:A?secret=AAAA&issuer=I&algorithm=SHA1&digits=6&period=1"
+  );
   tc_rc("uri period 300", cr_totp_uri(&out[0], 256, &l, "I", "A", "AAAA", 6, 300), CR_OK);
-  tc_ok("uri period 300 text", str_from_bytes((cstring)&out[0], l) == "otpauth://totp/I:A?secret=AAAA&issuer=I&algorithm=SHA1&digits=6&period=300");
+  tc_ok(
+    "uri period 300 text",
+    str_from_bytes(
+      (cstring)&out[0],
+      l
+    ) == "otpauth://totp/I:A?secret=AAAA&issuer=I&algorithm=SHA1&digits=6&period=300"
+  );
 
   tc_rc("uri colon issuer", cr_totp_uri(&out[0], 256, &l, "a:b", "x", "AAAA", 6, 30), CR_E_ARG);
   tc_ok("uri colon issuer len", l == 0);

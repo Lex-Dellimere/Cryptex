@@ -1,4 +1,5 @@
-// Shared checks for the test programs. Hex here is a plain loop, so vector checks do not use the library encoder.
+// Shared checks for the test programs.
+// Hex here is a plain loop, so vector checks do not use the library encoder.
 
 import "std/io";
 import "std/mem";

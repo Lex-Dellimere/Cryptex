@@ -1,4 +1,4 @@
-// Initialization, randomness, constant-time comparison and wiping. No shared state, so every function is thread safe.
+// Initialization, randomness, constant-time comparison and wiping; every function is thread safe.
 
 import "cryptex/core/status";
 import "cryptex/core/sys_x86_64" if x86_64;
@@ -13,7 +13,8 @@ export fn cr_init() -> int32 {
 }
 
 /// Fills buf with n secure random bytes from getrandom(2).
-/// returns: CR_OK; CR_E_ARG for a null buf with n > 0 or n < 0; CR_E_INTERNAL if the kernel random source fails
+/// returns: CR_OK; CR_E_ARG for a null buf with n > 0 or n < 0;
+/// CR_E_INTERNAL if the kernel random source fails
 export fn cr_random_bytes(buf: uint8*, n: int64) -> int32 {
   if (n < 0) { return CR_E_ARG; }
   if (n == 0) { return CR_OK; }
@@ -23,7 +24,7 @@ export fn cr_random_bytes(buf: uint8*, n: int64) -> int32 {
     var want: int64 = n - done;
     if (want > CR_RANDOM_CHUNK) { want = CR_RANDOM_CHUNK; }
     var got: int64 = syscall(CRX_SYS_GETRANDOM, &buf[done], want, 0);
-    if (got == -4) { continue; }  // EINTR: try again
+    if (got == -4) { continue; } // retry on EINTR
     if (got <= 0) { return CR_E_INTERNAL; }
     done = done + got;
   }
@@ -31,7 +32,8 @@ export fn cr_random_bytes(buf: uint8*, n: int64) -> int32 {
 }
 
 /// Picks a uniform random integer in [0, n) without modulo bias.
-/// returns: CR_OK; CR_E_ARG if n == 0 or out is null; CR_E_INTERNAL if the kernel random source fails
+/// returns: CR_OK; CR_E_ARG if n == 0 or out is null;
+/// CR_E_INTERNAL if the kernel random source fails
 export fn cr_random_u32_below(n: uint32, out: uint32*) -> int32 {
   if (out == 0 || n == 0) { return CR_E_ARG; }
 // Values below min are skipped so small residues are not favoured; n is public, so % is fine.
@@ -40,7 +42,8 @@ export fn cr_random_u32_below(n: uint32, out: uint32*) -> int32 {
   while (true) {
     var rc: int32 = cr_random_bytes(&r[0], 4);
     if (rc != CR_OK) { return rc; }
-    var v: uint32 = (uint32)r[0] | ((uint32)r[1] << 8) | ((uint32)r[2] << 16) | ((uint32)r[3] << 24);
+    var v: uint32 = (uint32)r[0] | ((uint32)r[1] << 8) | ((uint32)r[2] << 16) |
+      ((uint32)r[3] << 24);
     if (v >= min) {
       *out = v % n;
       return CR_OK;
@@ -49,7 +52,8 @@ export fn cr_random_u32_below(n: uint32, out: uint32*) -> int32 {
   return CR_OK;
 }
 
-/// Compares n bytes in constant time (the time depends on n only). Use it for every comparison of secrets, tags and tokens.
+/// Compares n bytes in constant time (the time depends on n only).
+/// Use it for every comparison of secrets, tags and tokens.
 /// returns: true if all n bytes are equal; false otherwise and for invalid arguments
 export fn cr_equal(a: uint8*, b: uint8*, n: int64) -> bool {
   if (n < 0) { return false; }
@@ -65,7 +69,8 @@ export fn cr_equal(a: uint8*, b: uint8*, n: int64) -> bool {
   return d == 0;
 }
 
-/// Overwrites n bytes with zeros using volatile stores the optimizer cannot remove. Call it on every secret as soon as you are done with it, also on error paths.
+/// Overwrites n bytes with zeros using volatile stores the optimizer cannot remove.
+/// Call it on every secret as soon as you are done with it, also on error paths.
 /// returns: CR_OK; CR_E_ARG for a null buf with n > 0 or n < 0
 export fn cr_wipe(buf: uint8*, n: int64) -> int32 {
   if (n < 0) { return CR_E_ARG; }
@@ -101,8 +106,10 @@ export fn cr_wipe(buf: uint8*, n: int64) -> int32 {
   return CR_OK;
 }
 
-/// Checks in constant time whether all n bytes are zero (the time depends on n only), for example to reject an all-zero shared secret.
-/// returns: true if all n bytes are zero (also for n == 0); false otherwise and for invalid arguments
+/// Checks in constant time whether all n bytes are zero (the time depends on n only), for example
+/// to reject an all-zero shared secret.
+/// returns: true if all n bytes are zero (also for n == 0);
+/// false otherwise and for invalid arguments
 export fn cr_is_zero(buf: uint8*, n: int64) -> bool {
   if (n < 0) { return false; }
   if (n == 0) { return true; }

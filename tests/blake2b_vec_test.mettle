@@ -44,7 +44,13 @@ fn main() -> int32 {
     var row: string = VEC_BLAKE2B[i];
     var ol: uint8[1];
     tc_unhex(tc_field(row, 2), &ol[0], 1);
-    check_row("blake2b row {i}", tc_field(row, 0), tc_field(row, 1), (int64)ol[0], tc_field(row, 3));
+    check_row(
+      "blake2b row {i}",
+      tc_field(row, 0),
+      tc_field(row, 1),
+      (int64)ol[0],
+      tc_field(row, 3)
+    );
   }
   for i in 0..VEC_HASH_N {
     var row: string = VEC_HASH[i];

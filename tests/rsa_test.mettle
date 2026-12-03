@@ -1,4 +1,4 @@
-// RSA signature verification (RFC 8017): PKCS#1 v1.5 and PSS against CAVP SigVer and Wycheproof rows.
+// RSA PKCS#1 v1.5 and PSS verification (RFC 8017) against CAVP SigVer and Wycheproof rows.
 
 // Row format, hex fields joined by '|':
 //   hash (256, 384 or 512) | n | e | message | signature | v-or-i
@@ -55,9 +55,29 @@ fn load(c: RsaCase*, row: string) -> bool {
 
 fn verify(c: RsaCase*, pss: bool) -> bool {
   if (pss) {
-    return cr_rsa_verify_pss(&c->sig[0], c->sl, &c->msg[0], c->ml, c->hash, &c->n[0], c->nl, &c->e[0], c->el);
+    return cr_rsa_verify_pss(
+      &c->sig[0],
+      c->sl,
+      &c->msg[0],
+      c->ml,
+      c->hash,
+      &c->n[0],
+      c->nl,
+      &c->e[0],
+      c->el
+    );
   }
-  return cr_rsa_verify_pkcs1(&c->sig[0], c->sl, &c->msg[0], c->ml, c->hash, &c->n[0], c->nl, &c->e[0], c->el);
+  return cr_rsa_verify_pkcs1(
+    &c->sig[0],
+    c->sl,
+    &c->msg[0],
+    c->ml,
+    c->hash,
+    &c->n[0],
+    c->nl,
+    &c->e[0],
+    c->el
+  );
 }
 
 fn check_row(label: string, row: string, pss: bool) -> string {
@@ -86,14 +106,22 @@ fn rows_cavp_pss() {
 
 fn rows_wp_pkcs1() {
   for r in 0..VEC_WP_RSA_PKCS1_2048_SHA256_N {
-    var f: string = check_row("wp pkcs1 2048 sha256 row {r}", VEC_WP_RSA_PKCS1_2048_SHA256[r], false);
+    var f: string = check_row(
+      "wp pkcs1 2048 sha256 row {r}",
+      VEC_WP_RSA_PKCS1_2048_SHA256[r],
+      false
+    );
     if (g_first_pkcs1_2048.length == 0) { g_first_pkcs1_2048 = f; }
   }
   for r in 0..VEC_WP_RSA_PKCS1_3072_SHA384_N {
     check_row("wp pkcs1 3072 sha384 row {r}", VEC_WP_RSA_PKCS1_3072_SHA384[r], false);
   }
   for r in 0..VEC_WP_RSA_PKCS1_4096_SHA512_N {
-    var f: string = check_row("wp pkcs1 4096 sha512 row {r}", VEC_WP_RSA_PKCS1_4096_SHA512[r], false);
+    var f: string = check_row(
+      "wp pkcs1 4096 sha512 row {r}",
+      VEC_WP_RSA_PKCS1_4096_SHA512[r],
+      false
+    );
     if (g_first_pkcs1_4096.length == 0) { g_first_pkcs1_4096 = f; }
   }
 }
@@ -115,8 +143,7 @@ fn rows_wp_pss() {
   }
 }
 
-// Argument and key edge cases, built from one valid row (so a "true" is
-// always the verdict of the vector itself).
+// Argument and key edge cases built from one valid row, so a true result is the row's own verdict.
 fn edges(label: string, row: string, pss: bool) {
   var c: RsaCase;
   tc_ok(label + " fields", load(&c, row) && c.ok);
@@ -210,8 +237,7 @@ fn edges(label: string, row: string, pss: bool) {
   ex.e[8] = 3;
   tc_ok(label + " exponent of 9 bytes", !verify(&ex, pss));
 
-  // A 1024 bit key (the low 128 bytes of the modulus, top bit and low bit
-  // set) is refused whatever the signature.
+  // A 1024-bit key (the low 128 bytes of the modulus, top and low bits set) is always refused.
   var k: RsaCase = c;
   i = 0;
   while (i < 128) {
@@ -226,8 +252,7 @@ fn edges(label: string, row: string, pss: bool) {
   k.sl = 128;
   tc_ok(label + " 1024 bit key", !verify(&k, pss));
 
-  // A key over 4096 bits (the 4096 bit modulus with a 0x01 byte in front)
-  // is refused.
+  // A key over 4096 bits (the 4096-bit modulus with a 0x01 byte in front) is refused.
   if (c.nl == 512) {
     var g: RsaCase = c;
     i = c.nl;
@@ -244,19 +269,75 @@ fn edges(label: string, row: string, pss: bool) {
   }
 
   if (pss) {
-    tc_ok(label + " null signature", !cr_rsa_verify_pss(0, c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
-    tc_ok(label + " null modulus", !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, 0, c.nl, &c.e[0], c.el));
-    tc_ok(label + " null exponent", !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, 0, c.el));
-    tc_ok(label + " null message", cr_rsa_verify_pss(&c.sig[0], c.sl, 0, c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el) == (c.ml == 0));
-    tc_ok(label + " negative message length", !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], -1, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
-    tc_ok(label + " negative signature length", !cr_rsa_verify_pss(&c.sig[0], -1, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
+    tc_ok(
+      label + " null signature",
+      !cr_rsa_verify_pss(0, c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " null modulus",
+      !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, 0, c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " null exponent",
+      !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, 0, c.el)
+    );
+    tc_ok(
+      label + " null message",
+      cr_rsa_verify_pss(
+        &c.sig[0],
+        c.sl,
+        0,
+        c.ml,
+        c.hash,
+        &c.n[0],
+        c.nl,
+        &c.e[0],
+        c.el
+      ) == (c.ml == 0)
+    );
+    tc_ok(
+      label + " negative message length",
+      !cr_rsa_verify_pss(&c.sig[0], c.sl, &c.msg[0], -1, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " negative signature length",
+      !cr_rsa_verify_pss(&c.sig[0], -1, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
   } else {
-    tc_ok(label + " null signature", !cr_rsa_verify_pkcs1(0, c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
-    tc_ok(label + " null modulus", !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, 0, c.nl, &c.e[0], c.el));
-    tc_ok(label + " null exponent", !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, 0, c.el));
-    tc_ok(label + " null message", cr_rsa_verify_pkcs1(&c.sig[0], c.sl, 0, c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el) == (c.ml == 0));
-    tc_ok(label + " negative message length", !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], -1, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
-    tc_ok(label + " negative signature length", !cr_rsa_verify_pkcs1(&c.sig[0], -1, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el));
+    tc_ok(
+      label + " null signature",
+      !cr_rsa_verify_pkcs1(0, c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " null modulus",
+      !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, 0, c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " null exponent",
+      !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, 0, c.el)
+    );
+    tc_ok(
+      label + " null message",
+      cr_rsa_verify_pkcs1(
+        &c.sig[0],
+        c.sl,
+        0,
+        c.ml,
+        c.hash,
+        &c.n[0],
+        c.nl,
+        &c.e[0],
+        c.el
+      ) == (c.ml == 0)
+    );
+    tc_ok(
+      label + " negative message length",
+      !cr_rsa_verify_pkcs1(&c.sig[0], c.sl, &c.msg[0], -1, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
+    tc_ok(
+      label + " negative signature length",
+      !cr_rsa_verify_pkcs1(&c.sig[0], -1, &c.msg[0], c.ml, c.hash, &c.n[0], c.nl, &c.e[0], c.el)
+    );
   }
 }
 

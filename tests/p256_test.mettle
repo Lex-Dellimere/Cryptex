@@ -1,13 +1,11 @@
-// P-256 key pairs and ECDH (FIPS 186-5, SEC 1 v2), point routines, and 31-bit big integers against Python.
+// P-256 key pairs and ECDH (FIPS 186-5, SEC 1 v2), point routines, and i31 integers against Python.
 
-// Row formats, hex fields joined by '|':
-//   keypair: d | Q                      public_from_secret(d) == Q
-//   ecdh:    Q_peer | d | Q_own | Z      public_from_secret(d) == Q_own,
-//                                        ecdh(d, Q_peer) == Z
-//   pkv:     Q | v-or-i                  ecdh(1, Q) is CR_OK for "v" and
-//                                        CR_E_KEY for "i"
-//   wp:      d | public | shared | v-or-i   "v": CR_OK and shared matches,
-//                                        "i": CR_E_KEY and shared wiped
+// Rows are hex fields joined by '|'.
+// A keypair row is d | Q, and public_from_secret(d) must equal Q.
+// An ecdh row is Q_peer | d | Q_own | Z, with public_from_secret(d) == Q_own, ecdh(d, Q_peer) == Z.
+// A pkv row is Q | v-or-i; ecdh(1, Q) gives CR_OK for "v" and CR_E_KEY for "i".
+// A wp row is d | public | shared | v-or-i; "v" expects CR_OK and the shared secret,
+// "i" expects CR_E_KEY with the shared buffer wiped.
 import "cryptex/cryptex";
 import "cryptex/ecc/p256";
 import "cryptex/ecc/i31";
@@ -165,8 +163,17 @@ fn scalar_edges() {
   var z: CrKey32;
   var order: uint8[32];
   crx_p256_order(&order[0]);
-  tc_hex_eq("order", &order[0], 32, "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
-  tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 65);
+  tc_hex_eq(
+    "order",
+    &order[0],
+    32,
+    "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+  );
+  tc_unhex(
+    "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &g[0],
+    65
+  );
 
   // d = 1 gives the generator.
   set_scalar(&sk, "0000000000000000000000000000000000000000000000000000000000000001");
@@ -176,7 +183,12 @@ fn scalar_edges() {
   // d = n minus 1 gives -G: the same X and the negated Y (p minus Gy).
   set_scalar(&sk, "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550");
   tc_rc("d = n-1", cr_p256_public_from_secret(&pk[0], 65, &sk), CR_OK);
-  tc_hex_eq("d = n-1 is -G", &pk[0], 65, "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a");
+  tc_hex_eq(
+    "d = n-1 is -G",
+    &pk[0],
+    65,
+    "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a"
+  );
   // (n minus 1) * G has the same X as G.
   tc_rc("(n-1) * G", cr_p256_ecdh(&z, &sk, &g[0], 65), CR_OK);
   tc_ok("(n-1) * G has X of G", cr_equal(&z.b[0], &g[1], 32));
@@ -194,7 +206,12 @@ fn scalar_edges() {
   tc_rc("2 * 3G", cr_p256_ecdh(&z2, &sk2, &pk3[0], 65), CR_OK);
   tc_rc("3 * 2G", cr_p256_ecdh(&z3, &sk3, &pk2[0], 65), CR_OK);
   tc_ok("2 * 3G == 3 * 2G", cr_equal(&z2.b[0], &z3.b[0], 32));
-  tc_hex_eq("X of 6G", &z2.b[0], 32, "b01a172a76a4602c92d3242cb897dde3024c740debb215b4c6b0aae93c2291a9");
+  tc_hex_eq(
+    "X of 6G",
+    &z2.b[0],
+    32,
+    "b01a172a76a4602c92d3242cb897dde3024c740debb215b4c6b0aae93c2291a9"
+  );
 
   var bads: string[4] = [
     "0000000000000000000000000000000000000000000000000000000000000000",
@@ -223,7 +240,11 @@ fn peer_edges() {
   var q: uint8[70];
   var z: CrKey32;
   set_scalar(&sk, "00000000000000000000000000000000000000000000000000000000000000ff");
-  tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 70);
+  tc_unhex(
+    "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &g[0],
+    70
+  );
   tc_rc("generator accepted", cr_p256_ecdh(&z, &sk, &g[0], 65), CR_OK);
 
   // First byte: compressed, hybrid, infinity and junk forms.
@@ -237,7 +258,9 @@ fn peer_edges() {
   }
 
   // Lengths other than 65, including a null peer of length 0.
-  var lens: int64[8] = [(int64)0, (int64)1, (int64)32, (int64)33, (int64)64, (int64)66, (int64)67, (int64)70];
+  var lens: int64[8] = [
+    (int64)0, (int64)1, (int64)32, (int64)33, (int64)64, (int64)66, (int64)67, (int64)70
+  ];
   for i in 0..8 {
     tc_fill(&z.b[0], 32, 170);
     tc_rc("length {lens[i]}", cr_p256_ecdh(&z, &sk, &g[0], lens[i]), CR_E_KEY);
@@ -247,13 +270,21 @@ fn peer_edges() {
   tc_rc("null peer, length 0", cr_p256_ecdh(&z, &sk, 0, 0), CR_E_KEY);
   tc_ok("null peer: shared wiped", tc_all_zero(&z.b[0], 32));
 
-  // Coordinates not reduced: X + p and Y + p have the same residues but are
-  // not canonical. p = ffffffff00000001000000000000000000000000ffffffffffffffffffffffff.
-  tc_unhex("04ffffffff6b17d1f2e12c4247f8bce6e563a440f277037d81d2eb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &q[0], 70);
+  // X + p and Y + p have the same residues but are not canonical.
+  // p = ffffffff00000001000000000000000000000000ffffffffffffffffffffffff.
+  tc_unhex(
+    "04ffffffff6b17d1f2e12c4247f8bce6e563a440f277037d81d2eb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &q[0],
+    70
+  );
   // X above p is refused.
   tc_rc("X above p", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
   // X = p (all coordinate bytes of p) with the generator's Y.
-  tc_unhex("04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &q[0], 70);
+  tc_unhex(
+    "04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &q[0],
+    70
+  );
   tc_rc("X = p", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
   // The point (0, 0) is not on the curve.
   for j in 0..70 { q[j] = 0; }
@@ -276,7 +307,11 @@ fn argument_errors() {
   var g: uint8[65];
   var z: CrKey32;
   set_scalar(&sk, "0000000000000000000000000000000000000000000000000000000000000007");
-  tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 65);
+  tc_unhex(
+    "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &g[0],
+    65
+  );
   tc_ok("public size constant", CR_P256_PUBLIC_BYTES == 65);
 
   tc_rc("keypair null pk", cr_p256_keypair(0, 65, &sk), CR_E_ARG);
@@ -287,7 +322,10 @@ fn argument_errors() {
   for i in 0..32 { sk_before.b[i] = sk.b[i]; }
   tc_rc("keypair capacity 64", cr_p256_keypair(&pk[0], 64, &sk), CR_E_SPACE);
   tc_rc("keypair capacity 0", cr_p256_keypair(&pk[0], 0, &sk), CR_E_SPACE);
-  tc_ok("keypair too small: nothing written", pk[0] == 7 && pk[63] == 7 && pk[64] == 7 && cr_equal(&sk.b[0], &sk_before.b[0], 32));
+  tc_ok(
+    "keypair too small: nothing written",
+    pk[0] == 7 && pk[63] == 7 && pk[64] == 7 && cr_equal(&sk.b[0], &sk_before.b[0], 32)
+  );
   tc_fill(&pk[0], 70, 7);
   tc_rc("keypair exact capacity", cr_p256_keypair(&pk[0], 65, &sk), CR_OK);
   tc_ok("keypair writes exactly 65 bytes", pk[0] == 4 && pk[65] == 7 && pk[69] == 7);
@@ -323,7 +361,11 @@ fn internal_points() {
   var r: uint8[65];
   five[31] = 5;
   six[31] = 6;
-  tc_unhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", &g[0], 65);
+  tc_unhex(
+    "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    &g[0],
+    65
+  );
   tc_ok("mulgen returns 65", crx_p256_mulgen(&a[0], &five[0], 32) == 65);
   for i in 0..65 { b[i] = g[i]; }
   tc_ok("mul valid", crx_p256_mul(&b[0], 65, &five[0], 32) == 1);
@@ -331,7 +373,10 @@ fn internal_points() {
   for i in 0..65 { b[i] = g[i]; }
   tc_ok("mul short scalar", crx_p256_mul(&b[0], 65, &five[31], 1) == 1);
   tc_ok("mul short scalar agrees", cr_equal(&a[0], &b[0], 65));
-  tc_ok("mulgen short scalar", crx_p256_mulgen(&r[0], &five[31], 1) == 65 && cr_equal(&r[0], &a[0], 65));
+  tc_ok(
+    "mulgen short scalar",
+    crx_p256_mulgen(&r[0], &five[31], 1) == 65 && cr_equal(&r[0], &a[0], 65)
+  );
   for i in 0..65 { b[i] = g[i]; }
   b[64] = b[64] ^ 1;
   tc_ok("mul invalid point", crx_p256_mul(&b[0], 65, &five[0], 32) == 0);
@@ -371,11 +416,17 @@ fn internal_points() {
   crx_p256_order(&nm1[0]);
   nm1[31] = nm1[31] - 1;
   for i in 0..65 { a[i] = g[i]; }
-  tc_ok("muladd opposite summands fails", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &nm1[0], 32) == 0);
+  tc_ok(
+    "muladd opposite summands fails",
+    crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &nm1[0], 32) == 0
+  );
   for i in 0..65 { a[i] = g[i]; }
   a[10] = a[10] ^ 1;
   tc_ok("muladd invalid A", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &two[0], 32) == 0);
-  for i in 0..65 { a[i] = g[i]; b[i] = g[i]; }
+  for i in 0..65 {
+    a[i] = g[i];
+    b[i] = g[i];
+  }
   b[10] = b[10] ^ 1;
   tc_ok("muladd invalid B", crx_p256_muladd(&a[0], &b[0], 65, &one[0], 32, &two[0], 32) == 0);
   tc_ok("muladd wrong length", crx_p256_muladd(&a[0], 0, 64, &one[0], 32, &two[0], 32) == 0);
@@ -393,7 +444,10 @@ fn bits_of(p: uint8*, n: int64) -> uint32 {
   if (i == n) { return 0; }
   var v: uint32 = (uint32)p[i];
   var b: uint32 = 0;
-  while (v != 0) { v = v >> 1; b = b + 1; }
+  while (v != 0) {
+    v = v >> 1;
+    b = b + 1;
+  }
   return (uint32)(n - i - 1) * 8 + b;
 }
 
@@ -527,8 +581,7 @@ fn i31_row(r: int32, row: string) {
     crx_i31_mulacc(&d[0], &x[0], &y[0]);
     tc_ok(label, same_value(&d[0], want));
   } else if (op == "montymul") {
-    // montymul(a * R, b * R) * R^-1 = a * b * R: converting the product out
-    // gives a * b mod m.
+    // montymul(a * R, b * R) = a * b * R, so converting the product out gives a * b mod m.
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
     crx_i31_decode_reduce(&y[0], &bb[0], bl, &m[0]);
     crx_i31_to_monty(&x[0], &m[0]);
@@ -541,10 +594,16 @@ fn i31_row(r: int32, row: string) {
     crx_i31_decode_reduce(&y[0], &ab[0], al, &m[0]);
     crx_i31_to_monty(&x[0], &m[0]);
     crx_i31_from_monty(&x[0], &m[0], m0i);
-    tc_ok(label + " monty round trip", same_value(&x[0], tc_field(row, 2)) || tc_all_zero(&ab[0], 0));
+    tc_ok(
+      label + " monty round trip",
+      same_value(&x[0], tc_field(row, 2)) || tc_all_zero(&ab[0], 0)
+    );
   } else if (op == "modpow") {
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
-    for i in 0..160 { t1[i] = 0; t2[i] = 0; }
+    for i in 0..160 {
+      t1[i] = 0;
+      t2[i] = 0;
+    }
     crx_i31_modpow(&x[0], &eb[0], el, &m[0], m0i, &t1[0], &t2[0]);
     tc_ok(label, same_value(&x[0], want));
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
@@ -552,7 +611,10 @@ fn i31_row(r: int32, row: string) {
     tc_ok(label + " opt value", same_value(&x[0], want));
     // Too small a work area is refused and x is untouched.
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
-    tc_ok(label + " opt without room", crx_i31_modpow_opt(&x[0], &eb[0], el, &m[0], m0i, &t3[0], 2) == 0);
+    tc_ok(
+      label + " opt without room",
+      crx_i31_modpow_opt(&x[0], &eb[0], el, &m[0], m0i, &t3[0], 2) == 0
+    );
   } else if (op == "moddiv") {
     // x = a / b mod m (m odd, b invertible).
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
@@ -572,7 +634,10 @@ fn i31_row(r: int32, row: string) {
 
 fn i31_numbers() {
   // ninv31: -1/x mod 2^31 for odd x, 0 for even x.
-  var odds: uint32[6] = [(uint32)1, (uint32)3, (uint32)0x7FFFFFFF, (uint32)0x12345679, (uint32)0x40000001, (uint32)0xFFFFFFFD];
+  var odds: uint32[6] = [
+    (uint32)1, (uint32)3, (uint32)0x7FFFFFFF, (uint32)0x12345679, (uint32)0x40000001,
+    (uint32)0xFFFFFFFD
+  ];
   for i in 0..6 {
     var inv: uint32 = crx_i31_ninv31(odds[i]);
     tc_ok("ninv31 {odds[i]}", ((odds[i] * inv) + 1) % 2147483648 == 0 && inv < 2147483648);
@@ -580,7 +645,10 @@ fn i31_numbers() {
   tc_ok("ninv31 of an even value", crx_i31_ninv31(10) == 0);
 
   // Constant-time comparisons and selection at the edges of the range.
-  var vals: uint32[7] = [(uint32)0, (uint32)1, (uint32)0x7FFFFFFF, (uint32)0x80000000, (uint32)0x80000001, (uint32)0xFFFFFFFE, (uint32)0xFFFFFFFF];
+  var vals: uint32[7] = [
+    (uint32)0, (uint32)1, (uint32)0x7FFFFFFF, (uint32)0x80000000, (uint32)0x80000001,
+    (uint32)0xFFFFFFFE, (uint32)0xFFFFFFFF
+  ];
   var bad: int32 = 0;
   for i in 0..7 {
     for j in 0..7 {
@@ -603,7 +671,9 @@ fn i31_numbers() {
     }
   }
   tc_ok("ct comparisons", bad == 0);
-  var bl: uint32[6] = [(uint32)0, (uint32)1, (uint32)2, (uint32)0xFF, (uint32)0x100, (uint32)0xFFFFFFFF];
+  var bl: uint32[6] = [
+    (uint32)0, (uint32)1, (uint32)2, (uint32)0xFF, (uint32)0x100, (uint32)0xFFFFFFFF
+  ];
   var bw: uint32[6] = [(uint32)0, (uint32)1, (uint32)2, (uint32)8, (uint32)9, (uint32)32];
   var bbad: int32 = 0;
   for i in 0..6 {
@@ -613,9 +683,15 @@ fn i31_numbers() {
   tc_ok("eq0", crx_ct_eq0(0) == 1 && crx_ct_eq0(1) == 0 && crx_ct_eq0(-1) == 0);
 
   // 64 by 32 bit division: (hi:lo) / d with hi <= d.
-  var hi: uint32[5] = [(uint32)0, (uint32)1, (uint32)0x7FFFFFFF, (uint32)0x12345678, (uint32)0xFFFFFFFE];
-  var lo: uint32[5] = [(uint32)5, (uint32)0xFFFFFFFF, (uint32)0, (uint32)0x9ABCDEF0, (uint32)0xFFFFFFFF];
-  var dv: uint32[5] = [(uint32)3, (uint32)0xFFFFFFFF, (uint32)0x80000000, (uint32)0xFEDCBA98, (uint32)0xFFFFFFFF];
+  var hi: uint32[5] = [
+    (uint32)0, (uint32)1, (uint32)0x7FFFFFFF, (uint32)0x12345678, (uint32)0xFFFFFFFE
+  ];
+  var lo: uint32[5] = [
+    (uint32)5, (uint32)0xFFFFFFFF, (uint32)0, (uint32)0x9ABCDEF0, (uint32)0xFFFFFFFF
+  ];
+  var dv: uint32[5] = [
+    (uint32)3, (uint32)0xFFFFFFFF, (uint32)0x80000000, (uint32)0xFEDCBA98, (uint32)0xFFFFFFFF
+  ];
   var dbad: int32 = 0;
   for i in 0..5 {
     var n: uint64 = ((uint64)hi[i] << 32) | (uint64)lo[i];
@@ -625,7 +701,9 @@ fn i31_numbers() {
       var r: uint32 = 0;
       var got: uint32 = crx_divrem(hi[i], lo[i], dv[i], &r);
       if ((uint64)got != q || (uint64)r != rem) { dbad = dbad + 1; }
-      if (crx_div(hi[i], lo[i], dv[i]) != got || crx_rem(hi[i], lo[i], dv[i]) != r) { dbad = dbad + 1; }
+      if (crx_div(hi[i], lo[i], dv[i]) != got || crx_rem(hi[i], lo[i], dv[i]) != r) {
+        dbad = dbad + 1;
+      }
     }
   }
   tc_ok("divrem", dbad == 0);

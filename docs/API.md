@@ -114,7 +114,7 @@ export struct CrKey32 {
 }
 ```
 
-A 32-byte symmetric secret key: XChaCha20-Poly1305 keys and the session keys cr_kx_* derive. Secret; wipe with cr_wipe(&k.b[0], 32) when done.
+A 32-byte symmetric secret key. It holds XChaCha20-Poly1305 keys and the session keys cr_kx_* derive. Secret; wipe with cr_wipe(&k.b[0], 32) when done.
 
 
 ### CrNonce24
@@ -235,7 +235,7 @@ export struct CrX25519Shared {
 }
 ```
 
-A raw X25519 shared point. Not a key: hash it (with both public keys) or use cr_kx_* session keys instead of using it directly. Secret; wipe with cr_wipe(&s.b[0], 32) when done.
+A raw X25519 shared point, not a key. Hash it with both public keys, or use cr_kx_* session keys instead of using it directly. Secret; wipe with cr_wipe(&s.b[0], 32) when done.
 
 
 ### CrEd25519Public
@@ -290,12 +290,12 @@ export struct CrPwHash {
 }
 ```
 
-An Argon2id password hash in its self-describing, nul-terminated PHC string form ($argon2id$v=19$m=...,t=...,p=1$salt$hash). Store cr_pwhash_text(&h); the salt and costs travel inside it. Not secret, but sensitive: it allows offline guessing.
+An Argon2id password hash as a nul-terminated PHC string, $argon2id$v=19$m=...,t=...,p=1$salt$hash. Store cr_pwhash_text(&h); the string holds the salt and costs. Not secret, but sensitive: it allows offline guessing.
 
 
 ## core/util
 
-Initialization, randomness, constant-time comparison and wiping. No shared state, so every function is thread safe.
+Initialization, randomness, constant-time comparison and wiping; every function is thread safe.
 
 ### cr_init
 
@@ -358,7 +358,7 @@ Checks in constant time whether all n bytes are zero (the time depends on n only
 
 ## core/encode
 
-Hex and base64url (RFC 4648 section 5, no padding) encoders and strict decoders, constant time in the data.
+Hex and base64url (RFC 4648 section 5, no padding) encoders and strict decoders. They are constant time in the data.
 
 ### cr_hex_encoded_cap
 
@@ -381,7 +381,13 @@ Capacity cr_base64url_encode needs for n bytes, nul included: (4n + 2) / 3 + 1. 
 ### cr_hex_encode
 
 ```mettle
-export fn cr_hex_encode(out: uint8*, out_cap: int64, out_len: int64*, bin: uint8*, n: int64) -> int32
+export fn cr_hex_encode(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  bin: uint8*,
+  n: int64
+) -> int32
 ```
 
 Encodes n bytes as lowercase hex followed by a nul; *out_len excludes the nul.
@@ -391,7 +397,13 @@ Encodes n bytes as lowercase hex followed by a nul; *out_len excludes the nul.
 ### cr_hex_decode
 
 ```mettle
-export fn cr_hex_decode(out: uint8*, out_cap: int64, out_len: int64*, text: uint8*, n: int64) -> int32
+export fn cr_hex_decode(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  text: uint8*,
+  n: int64
+) -> int32
 ```
 
 Decodes hex of either case strictly: an even number of digits, no whitespace or trailing nul.
@@ -401,7 +413,13 @@ Decodes hex of either case strictly: an even number of digits, no whitespace or 
 ### cr_base64url_encode
 
 ```mettle
-export fn cr_base64url_encode(out: uint8*, out_cap: int64, out_len: int64*, bin: uint8*, n: int64) -> int32
+export fn cr_base64url_encode(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  bin: uint8*,
+  n: int64
+) -> int32
 ```
 
 Encodes n bytes as unpadded base64url followed by a nul; *out_len excludes the nul.
@@ -411,7 +429,13 @@ Encodes n bytes as unpadded base64url followed by a nul; *out_len excludes the n
 ### cr_base64url_decode
 
 ```mettle
-export fn cr_base64url_decode(out: uint8*, out_cap: int64, out_len: int64*, text: uint8*, n: int64) -> int32
+export fn cr_base64url_decode(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  text: uint8*,
+  n: int64
+) -> int32
 ```
 
 Decodes unpadded base64url strictly: no '=' padding, no length of the form 4k+1, zero trailing bits.
@@ -420,7 +444,7 @@ Decodes unpadded base64url strictly: no '=' padding, no length of the form 4k+1,
 
 ## hash/hash
 
-Hashes: SHA-256, SHA-384, SHA-512 (FIPS 180-4) and BLAKE2b (RFC 7693), one-shot and streaming.
+SHA-256, SHA-384, SHA-512 (FIPS 180-4) and BLAKE2b (RFC 7693), one-shot and streaming.
 
 ### CR_BLAKE2B_MIN
 
@@ -482,7 +506,14 @@ Computes SHA-512 of n bytes (FIPS 180-4).
 ### cr_blake2b
 
 ```mettle
-export fn cr_blake2b(out: uint8*, outlen: int64, msg: uint8*, n: int64, key: uint8*, keylen: int64) -> int32
+export fn cr_blake2b(
+  out: uint8*,
+  outlen: int64,
+  msg: uint8*,
+  n: int64,
+  key: uint8*,
+  keylen: int64
+) -> int32
 ```
 
 Computes BLAKE2b (RFC 7693), optionally keyed, with an output length of 16 to 64 bytes. The caller wipes its own copy of the key when done.
@@ -820,7 +851,7 @@ export struct CrHmacSha256State {
 }
 ```
 
-incremental HMAC-SHA256 state in caller memory (256 bytes); use one per computation. Secret (it holds key-derived hash contexts); cr_hmac_sha256_final wipes it, or abandon it with cr_wipe(cr_hmac_sha256_state_bytes(&st), 256).
+incremental HMAC-SHA256 state in caller memory (256 bytes); use one per computation. Secret, since it holds key-derived hash contexts; cr_hmac_sha256_final wipes it. To abandon it, call cr_wipe(cr_hmac_sha256_state_bytes(&st), 256).
 
 
 ### cr_hmac_sha256_state_bytes
@@ -839,7 +870,7 @@ Gives the address of a state's storage, for cr_wipe.
 export fn cr_hmac_sha256_init(st: CrHmacSha256State*, key: uint8*, keylen: int64) -> int32
 ```
 
-Starts an HMAC-SHA256 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+Starts an HMAC-SHA256 computation (RFC 2104) with a key of any length. The key is absorbed, so you may wipe it right away.
 
 - **returns:** CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 
@@ -866,7 +897,13 @@ Finishes an HMAC-SHA256 computation, writes the tag and wipes the state.
 ### cr_hmac_sha256
 
 ```mettle
-export fn cr_hmac_sha256(out: CrHmacSha256*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32
+export fn cr_hmac_sha256(
+  out: CrHmacSha256*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> int32
 ```
 
 Computes HMAC-SHA256(key, msg) in one call, for a key of any length.
@@ -876,7 +913,13 @@ Computes HMAC-SHA256(key, msg) in one call, for a key of any length.
 ### cr_hmac_sha256_verify
 
 ```mettle
-export fn cr_hmac_sha256_verify(tag: CrHmacSha256*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool
+export fn cr_hmac_sha256_verify(
+  tag: CrHmacSha256*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> bool
 ```
 
 Checks an HMAC-SHA256 tag in constant time: recomputes the tag and compares with cr_equal.
@@ -891,7 +934,7 @@ export struct CrHmacSha384State {
 }
 ```
 
-incremental HMAC-SHA384 state in caller memory (512 bytes); use one per computation. Secret (it holds key-derived hash contexts); cr_hmac_sha384_final wipes it, or abandon it with cr_wipe(cr_hmac_sha384_state_bytes(&st), 512).
+incremental HMAC-SHA384 state in caller memory (512 bytes); use one per computation. Secret, since it holds key-derived hash contexts; cr_hmac_sha384_final wipes it. To abandon it, call cr_wipe(cr_hmac_sha384_state_bytes(&st), 512).
 
 
 ### cr_hmac_sha384_state_bytes
@@ -910,7 +953,7 @@ Gives the address of a state's storage, for cr_wipe.
 export fn cr_hmac_sha384_init(st: CrHmacSha384State*, key: uint8*, keylen: int64) -> int32
 ```
 
-Starts an HMAC-SHA384 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+Starts an HMAC-SHA384 computation (RFC 2104) with a key of any length. The key is absorbed, so you may wipe it right away.
 
 - **returns:** CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 
@@ -937,7 +980,13 @@ Finishes an HMAC-SHA384 computation, writes the tag and wipes the state.
 ### cr_hmac_sha384
 
 ```mettle
-export fn cr_hmac_sha384(out: CrHmacSha384*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32
+export fn cr_hmac_sha384(
+  out: CrHmacSha384*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> int32
 ```
 
 Computes HMAC-SHA384(key, msg) in one call, for a key of any length.
@@ -947,7 +996,13 @@ Computes HMAC-SHA384(key, msg) in one call, for a key of any length.
 ### cr_hmac_sha384_verify
 
 ```mettle
-export fn cr_hmac_sha384_verify(tag: CrHmacSha384*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool
+export fn cr_hmac_sha384_verify(
+  tag: CrHmacSha384*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> bool
 ```
 
 Checks an HMAC-SHA384 tag in constant time: recomputes the tag and compares with cr_equal.
@@ -962,7 +1017,7 @@ export struct CrHmacSha512State {
 }
 ```
 
-incremental HMAC-SHA512 state in caller memory (512 bytes); use one per computation. Secret (it holds key-derived hash contexts); cr_hmac_sha512_final wipes it, or abandon it with cr_wipe(cr_hmac_sha512_state_bytes(&st), 512).
+incremental HMAC-SHA512 state in caller memory (512 bytes); use one per computation. Secret, since it holds key-derived hash contexts; cr_hmac_sha512_final wipes it. To abandon it, call cr_wipe(cr_hmac_sha512_state_bytes(&st), 512).
 
 
 ### cr_hmac_sha512_state_bytes
@@ -981,7 +1036,7 @@ Gives the address of a state's storage, for cr_wipe.
 export fn cr_hmac_sha512_init(st: CrHmacSha512State*, key: uint8*, keylen: int64) -> int32
 ```
 
-Starts an HMAC-SHA512 computation (RFC 2104) with a key of any length; the key is absorbed, so you may wipe it right away.
+Starts an HMAC-SHA512 computation (RFC 2104) with a key of any length. The key is absorbed, so you may wipe it right away.
 
 - **returns:** CR_OK; CR_E_ARG (null st, null key with keylen > 0, keylen < 0)
 
@@ -1008,7 +1063,13 @@ Finishes an HMAC-SHA512 computation, writes the tag and wipes the state.
 ### cr_hmac_sha512
 
 ```mettle
-export fn cr_hmac_sha512(out: CrHmacSha512*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> int32
+export fn cr_hmac_sha512(
+  out: CrHmacSha512*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> int32
 ```
 
 Computes HMAC-SHA512(key, msg) in one call, for a key of any length.
@@ -1018,7 +1079,13 @@ Computes HMAC-SHA512(key, msg) in one call, for a key of any length.
 ### cr_hmac_sha512_verify
 
 ```mettle
-export fn cr_hmac_sha512_verify(tag: CrHmacSha512*, key: uint8*, keylen: int64, msg: uint8*, n: int64) -> bool
+export fn cr_hmac_sha512_verify(
+  tag: CrHmacSha512*,
+  key: uint8*,
+  keylen: int64,
+  msg: uint8*,
+  n: int64
+) -> bool
 ```
 
 Checks an HMAC-SHA512 tag in constant time: recomputes the tag and compares with cr_equal.
@@ -1044,13 +1111,19 @@ Size of a pseudorandom key made by cr_hkdf_sha256_extract (the HMAC-SHA256 outpu
 export const CR_HKDF_SHA256_MAX: int64 = 8160;
 ```
 
-Largest output cr_hkdf_sha256_expand and cr_hkdf_sha256 can produce (255 * 32 bytes, RFC 5869 section 2.3).
+Largest output of cr_hkdf_sha256_expand and cr_hkdf_sha256: 255 * 32 bytes (RFC 5869 2.3).
 
 
 ### cr_hkdf_sha256_extract
 
 ```mettle
-export fn cr_hkdf_sha256_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64) -> int32
+export fn cr_hkdf_sha256_extract(
+  prk: uint8*,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64
+) -> int32
 ```
 
 HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA256(salt, ikm). An empty salt (0 with saltlen 0) acts as 32 zero bytes. prk is secret: the caller wipes it when done.
@@ -1060,17 +1133,33 @@ HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA256(salt, ikm). An empty salt
 ### cr_hkdf_sha256_expand
 
 ```mettle
-export fn cr_hkdf_sha256_expand(out: uint8*, outlen: int64, prk: uint8*, prklen: int64, info: uint8*, infolen: int64) -> int32
+export fn cr_hkdf_sha256_expand(
+  out: uint8*,
+  outlen: int64,
+  prk: uint8*,
+  prklen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32
 ```
 
-HKDF-Expand (RFC 5869 section 2.3): stretches a pseudorandom key into outlen bytes of keying material. out is secret: the caller wipes it when done.
+HKDF-Expand (RFC 5869 section 2.3): expands a pseudorandom key into outlen bytes. out is secret: the caller wipes it when done.
 
 - **returns:** CR_OK; CR_E_ARG (null pointer, outlen outside 1..8160, prklen < 32, bad infolen); out is wiped on error
 
 ### cr_hkdf_sha256
 
 ```mettle
-export fn cr_hkdf_sha256(out: uint8*, outlen: int64, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64, info: uint8*, infolen: int64) -> int32
+export fn cr_hkdf_sha256(
+  out: uint8*,
+  outlen: int64,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32
 ```
 
 HKDF-SHA256 in one call: extract with salt and ikm, then expand with info (RFC 5869). out is secret: the caller wipes it when done.
@@ -1092,13 +1181,19 @@ Size of a pseudorandom key made by cr_hkdf_sha384_extract (the HMAC-SHA384 outpu
 export const CR_HKDF_SHA384_MAX: int64 = 12240;
 ```
 
-Largest output cr_hkdf_sha384_expand and cr_hkdf_sha384 can produce (255 * 48 bytes, RFC 5869 section 2.3).
+Largest output of cr_hkdf_sha384_expand and cr_hkdf_sha384: 255 * 48 bytes (RFC 5869 2.3).
 
 
 ### cr_hkdf_sha384_extract
 
 ```mettle
-export fn cr_hkdf_sha384_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64) -> int32
+export fn cr_hkdf_sha384_extract(
+  prk: uint8*,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64
+) -> int32
 ```
 
 HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA384(salt, ikm). An empty salt (0 with saltlen 0) acts as 48 zero bytes. prk is secret: the caller wipes it when done.
@@ -1108,17 +1203,33 @@ HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA384(salt, ikm). An empty salt
 ### cr_hkdf_sha384_expand
 
 ```mettle
-export fn cr_hkdf_sha384_expand(out: uint8*, outlen: int64, prk: uint8*, prklen: int64, info: uint8*, infolen: int64) -> int32
+export fn cr_hkdf_sha384_expand(
+  out: uint8*,
+  outlen: int64,
+  prk: uint8*,
+  prklen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32
 ```
 
-HKDF-Expand (RFC 5869 section 2.3): stretches a pseudorandom key into outlen bytes of keying material. out is secret: the caller wipes it when done.
+HKDF-Expand (RFC 5869 section 2.3): expands a pseudorandom key into outlen bytes. out is secret: the caller wipes it when done.
 
 - **returns:** CR_OK; CR_E_ARG (null pointer, outlen outside 1..12240, prklen < 48, bad infolen); out is wiped on error
 
 ### cr_hkdf_sha384
 
 ```mettle
-export fn cr_hkdf_sha384(out: uint8*, outlen: int64, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64, info: uint8*, infolen: int64) -> int32
+export fn cr_hkdf_sha384(
+  out: uint8*,
+  outlen: int64,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32
 ```
 
 HKDF-SHA384 in one call: extract with salt and ikm, then expand with info (RFC 5869). out is secret: the caller wipes it when done.
@@ -1127,7 +1238,7 @@ HKDF-SHA384 in one call: extract with salt and ikm, then expand with info (RFC 5
 
 ## password/pwhash
 
-Password hashing: Argon2id (RFC 9106) in the string form $argon2id$v=19$m=<m>,t=<t>,p=1$<salt b64>$<hash b64>, at most 127 bytes.
+Argon2id (RFC 9106) password hashes as $argon2id$v=19$m=<m>,t=<t>,p=1$<salt b64>$<hash b64>, at most 127 bytes.
 
 ### CR_PW_INTERACTIVE
 
@@ -1181,7 +1292,7 @@ Hashes a password with Argon2id and a fresh random salt; the caller should wipe 
 export fn cr_pwhash_verify(h: CrPwHash*, pw: uint8*, n: int64) -> bool
 ```
 
-Checks a password against a stored hash in constant time, using the costs and salt stored in the string.
+Checks a password against a stored hash in constant time. It uses the costs and salt stored in the string.
 
 - **returns:** true only if the password matches; false for a wrong password, a malformed or out-of-range hash (over 4 GiB or 64 passes), or an Argon2id failure.
 
@@ -1250,7 +1361,17 @@ Generates a random 24-byte nonce for one message.
 ### cr_aead_encrypt
 
 ```mettle
-export fn cr_aead_encrypt(ct: uint8*, ct_cap: int64, ct_len: int64*, msg: uint8*, mlen: int64, ad: uint8*, adlen: int64, nonce: CrNonce24*, key: CrKey32*) -> int32
+export fn cr_aead_encrypt(
+  ct: uint8*,
+  ct_cap: int64,
+  ct_len: int64*,
+  msg: uint8*,
+  mlen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce24*,
+  key: CrKey32*
+) -> int32
 ```
 
 Seals msg and authenticates ad; output is ciphertext || 16-byte tag, ct may equal msg. The nonce must be unique per key. ct and msg must not overlap except when equal. The caller wipes key and msg when done.
@@ -1260,36 +1381,66 @@ Seals msg and authenticates ad; output is ciphertext || 16-byte tag, ct may equa
 ### cr_aead_decrypt
 
 ```mettle
-export fn cr_aead_decrypt(pt: uint8*, pt_cap: int64, pt_len: int64*, ct: uint8*, clen: int64, ad: uint8*, adlen: int64, nonce: CrNonce24*, key: CrKey32*) -> int32
+export fn cr_aead_decrypt(
+  pt: uint8*,
+  pt_cap: int64,
+  pt_len: int64*,
+  ct: uint8*,
+  clen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce24*,
+  key: CrKey32*
+) -> int32
 ```
 
-Verifies and decrypts ct (ciphertext || tag) from cr_aead_encrypt; on any failure *pt_len is 0 and pt is wiped. pt may equal ct. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
+Verifies and decrypts ct (ciphertext || tag) from cr_aead_encrypt; pt may equal ct. On any failure *pt_len is 0 and pt is wiped. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
 
 - **returns:** CR_OK; CR_E_VERIFY (bad tag or clen under 16); CR_E_ARG (null or negative length); CR_E_SPACE (pt_cap too small)
 
 ### cr_chacha20poly1305_encrypt
 
 ```mettle
-export fn cr_chacha20poly1305_encrypt(ct: uint8*, ct_cap: int64, ct_len: int64*, msg: uint8*, mlen: int64, ad: uint8*, adlen: int64, nonce: CrNonce12*, key: CrKey32*) -> int32
+export fn cr_chacha20poly1305_encrypt(
+  ct: uint8*,
+  ct_cap: int64,
+  ct_len: int64*,
+  msg: uint8*,
+  mlen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce12*,
+  key: CrKey32*
+) -> int32
 ```
 
-Seals msg with RFC 8439 2.8 ChaCha20-Poly1305 (12-byte nonce, never reused with a key); output is ciphertext || 16-byte tag, ct may equal msg. ct and msg must not overlap except when equal. The caller wipes key and msg when done.
+Seals msg with RFC 8439 2.8 ChaCha20-Poly1305; the 12-byte nonce is never reused with a key. The output is ciphertext || 16-byte tag, and ct may equal msg. ct and msg must not overlap except when equal. The caller wipes key and msg when done.
 
 - **returns:** CR_OK with *ct_len = mlen + 16; CR_E_ARG (null, negative length, mlen above 274877906816); CR_E_SPACE (ct_cap too small)
 
 ### cr_chacha20poly1305_decrypt
 
 ```mettle
-export fn cr_chacha20poly1305_decrypt(pt: uint8*, pt_cap: int64, pt_len: int64*, ct: uint8*, clen: int64, ad: uint8*, adlen: int64, nonce: CrNonce12*, key: CrKey32*) -> int32
+export fn cr_chacha20poly1305_decrypt(
+  pt: uint8*,
+  pt_cap: int64,
+  pt_len: int64*,
+  ct: uint8*,
+  clen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce12*,
+  key: CrKey32*
+) -> int32
 ```
 
-Verifies and decrypts ct (ciphertext || tag) from cr_chacha20poly1305_encrypt (RFC 8439 2.8); on any failure *pt_len is 0 and pt is wiped. pt may equal ct. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
+Verifies and decrypts ct (ciphertext || tag) from cr_chacha20poly1305_encrypt (RFC 8439 2.8). On any failure *pt_len is 0 and pt is wiped. pt may equal ct. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
 
 - **returns:** CR_OK; CR_E_VERIFY (bad tag or clen under 16); CR_E_ARG (null, negative length, message above 274877906816 bytes); CR_E_SPACE (pt_cap too small)
 
 ## cipher/gcm
 
-AES-128 and AES-256 GCM (SP 800-38D, 96-bit IV) in constant time, ported from BearSSL, with an AES-NI path of identical output.
+AES-128 and AES-256 GCM (SP 800-38D, 96-bit IV) in constant time, ported from BearSSL. The AES-NI path gives identical output.
 
 ### CrAesGcm
 
@@ -1304,7 +1455,7 @@ export struct CrAesGcm {
 }
 ```
 
-An AES-GCM key: expanded round keys and the GHASH key; zero it when declared, set it up with cr_aes_gcm_init, wipe it with cr_aes_gcm_wipe.
+An AES-GCM key: expanded round keys and the GHASH key. Zero it when declared, set it up with cr_aes_gcm_init and wipe it with cr_aes_gcm_wipe.
 
 
 ### cr_aes_gcm_init
@@ -1313,27 +1464,47 @@ An AES-GCM key: expanded round keys and the GHASH key; zero it when declared, se
 export fn cr_aes_gcm_init(ctx: CrAesGcm*, key: uint8*, keylen: int64) -> int32
 ```
 
-Prepares an AES-128 or AES-256 GCM key (keylen 16 or 32), replacing any previous contents of ctx. The caller also wipes its own copy of the key.
+Prepares an AES-128 or AES-256 GCM key (keylen 16 or 32). Any previous contents of ctx are replaced. The caller also wipes its own copy of the key.
 
 - **returns:** CR_OK; CR_E_ARG (null ctx or key, bad keylen; ctx is left zeroed)
 
 ### cr_aes_gcm_encrypt
 
 ```mettle
-export fn cr_aes_gcm_encrypt(ctx: CrAesGcm*, ct: uint8*, ct_cap: int64, ct_len: int64*, msg: uint8*, mlen: int64, ad: uint8*, adlen: int64, nonce: CrNonce12*) -> int32
+export fn cr_aes_gcm_encrypt(
+  ctx: CrAesGcm*,
+  ct: uint8*,
+  ct_cap: int64,
+  ct_len: int64*,
+  msg: uint8*,
+  mlen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce12*
+) -> int32
 ```
 
-Encrypts msg and authenticates ad with AES-GCM (96-bit IV, never reused with a key); output is ciphertext || 16-byte tag, ct may equal msg. ct and msg must not overlap except when equal. With random IVs stop well before 2^32 messages per key. The caller wipes msg when done.
+Encrypts msg and authenticates ad with AES-GCM; the 96-bit IV is never reused with a key. The output is ciphertext || 16-byte tag, and ct may equal msg. ct and msg must not overlap except when equal. With random IVs stop well before 2^32 messages per key. The caller wipes msg when done.
 
 - **returns:** CR_OK with *ct_len = mlen + 16; CR_E_ARG (null, negative length, uninitialized ctx, mlen above 68719476704); CR_E_SPACE (ct_cap too small)
 
 ### cr_aes_gcm_decrypt
 
 ```mettle
-export fn cr_aes_gcm_decrypt(ctx: CrAesGcm*, pt: uint8*, pt_cap: int64, pt_len: int64*, ct: uint8*, clen: int64, ad: uint8*, adlen: int64, nonce: CrNonce12*) -> int32
+export fn cr_aes_gcm_decrypt(
+  ctx: CrAesGcm*,
+  pt: uint8*,
+  pt_cap: int64,
+  pt_len: int64*,
+  ct: uint8*,
+  clen: int64,
+  ad: uint8*,
+  adlen: int64,
+  nonce: CrNonce12*
+) -> int32
 ```
 
-Verifies and decrypts ct (ciphertext || tag) from cr_aes_gcm_encrypt; on any failure *pt_len is 0 and pt is wiped. pt may equal ct. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
+Verifies and decrypts ct (ciphertext || tag) from cr_aes_gcm_encrypt; pt may equal ct. On any failure *pt_len is 0 and pt is wiped. pt and ct must not overlap except when equal. The caller wipes the plaintext when done.
 
 - **returns:** CR_OK; CR_E_VERIFY (bad tag or clen under 16); CR_E_ARG (null, negative length, uninitialized ctx, message above 68719476704 bytes); CR_E_SPACE (pt_cap too small)
 
@@ -1348,7 +1519,7 @@ Erases ctx (round keys and GHASH key) and marks it uninitialized; ctx may be nul
 
 ## ecc/kx
 
-X25519 (RFC 7748) key exchange and BLAKE2b-512 session key derivation; cr_x25519_shared is for protocols with their own KDF.
+X25519 (RFC 7748) key exchange and BLAKE2b-512 session key derivation. cr_x25519_shared is for protocols with their own KDF.
 
 ### cr_x25519_keypair
 
@@ -1371,7 +1542,11 @@ Computes the public key X25519(sk, 9) of a secret scalar (clamped per RFC 7748).
 ### cr_x25519_shared
 
 ```mettle
-export fn cr_x25519_shared(out: CrX25519Shared*, sk: CrX25519Secret*, peer: CrX25519Public*) -> int32
+export fn cr_x25519_shared(
+  out: CrX25519Shared*,
+  sk: CrX25519Secret*,
+  peer: CrX25519Public*
+) -> int32
 ```
 
 Computes the raw X25519 shared point; feed it with both public keys into a KDF, or use cr_kx_* instead. Returns CR_E_KEY and wipes out if peer is a low-order point; wipe out when done.
@@ -1380,7 +1555,13 @@ Computes the raw X25519 shared point; feed it with both public keys into a KDF, 
 ### cr_kx_client_session_keys
 
 ```mettle
-export fn cr_kx_client_session_keys(rx: CrKey32*, tx: CrKey32*, client_pk: CrX25519Public*, client_sk: CrX25519Secret*, server_pk: CrX25519Public*) -> int32
+export fn cr_kx_client_session_keys(
+  rx: CrKey32*,
+  tx: CrKey32*,
+  client_pk: CrX25519Public*,
+  client_sk: CrX25519Secret*,
+  server_pk: CrX25519Public*
+) -> int32
 ```
 
 Derives the client's session keys: rx decrypts server data, tx encrypts client data. Returns CR_E_KEY, with rx and tx wiped, if server_pk is unusable; wipe rx and tx when done.
@@ -1389,7 +1570,13 @@ Derives the client's session keys: rx decrypts server data, tx encrypts client d
 ### cr_kx_server_session_keys
 
 ```mettle
-export fn cr_kx_server_session_keys(rx: CrKey32*, tx: CrKey32*, server_pk: CrX25519Public*, server_sk: CrX25519Secret*, client_pk: CrX25519Public*) -> int32
+export fn cr_kx_server_session_keys(
+  rx: CrKey32*,
+  tx: CrKey32*,
+  server_pk: CrX25519Public*,
+  server_sk: CrX25519Secret*,
+  client_pk: CrX25519Public*
+) -> int32
 ```
 
 Derives the server's session keys (server rx is client tx). Returns CR_E_KEY, with rx and tx wiped, if client_pk is unusable. Wipe rx and tx when done.
@@ -1405,22 +1592,31 @@ Ed25519 signatures (RFC 8032 section 5.1), detached; the secret key is seed then
 export fn cr_ed25519_keypair(pk: CrEd25519Public*, sk: CrEd25519Secret*) -> int32
 ```
 
-Generates a random Ed25519 key pair. Returns CR_E_INTERNAL if the random source fails; wipe sk when done.
+Generates a random Ed25519 key pair; wipe sk when done. Returns CR_E_INTERNAL if the random source fails.
 
 
 ### cr_ed25519_seed_keypair
 
 ```mettle
-export fn cr_ed25519_seed_keypair(pk: CrEd25519Public*, sk: CrEd25519Secret*, seed: CrSeed32*) -> int32
+export fn cr_ed25519_seed_keypair(
+  pk: CrEd25519Public*,
+  sk: CrEd25519Secret*,
+  seed: CrSeed32*
+) -> int32
 ```
 
-Derives the Ed25519 key pair of a 32-byte seed. Returns CR_E_ARG on a null pointer; wipe seed and sk when done.
+Derives the Ed25519 key pair of a 32-byte seed; wipe seed and sk when done. Returns CR_E_ARG on a null pointer.
 
 
 ### cr_ed25519_sign
 
 ```mettle
-export fn cr_ed25519_sign(sig: CrEd25519Sig*, msg: uint8*, n: int64, sk: CrEd25519Secret*) -> int32
+export fn cr_ed25519_sign(
+  sig: CrEd25519Sig*,
+  msg: uint8*,
+  n: int64,
+  sk: CrEd25519Secret*
+) -> int32
 ```
 
 Signs n bytes of msg (msg may be null when n is 0) into a detached 64-byte signature. Returns CR_E_ARG on bad arguments and zeroes sig.
@@ -1429,15 +1625,20 @@ Signs n bytes of msg (msg may be null when n is 0) into a detached 64-byte signa
 ### cr_ed25519_verify
 
 ```mettle
-export fn cr_ed25519_verify(sig: CrEd25519Sig*, msg: uint8*, n: int64, pk: CrEd25519Public*) -> bool
+export fn cr_ed25519_verify(
+  sig: CrEd25519Sig*,
+  msg: uint8*,
+  n: int64,
+  pk: CrEd25519Public*
+) -> bool
 ```
 
-Verifies a detached Ed25519 signature, rejecting a non-canonical S and non-canonical or small-order keys and R. Returns false on any argument error.
+Verifies a detached Ed25519 signature. It rejects a non-canonical S and non-canonical or small-order keys and R. Returns false on any argument error.
 
 
 ## ecc/p256
 
-NIST P-256 (secp256r1) key pairs and ECDH per FIPS 186-5 and SEC 1, constant time in the secret scalar. Ported from BearSSL (ec_p256_m31.c, ec_secp256r1.c), Copyright (c) 2017 Thomas Pornin, MIT license; see NOTICE.
+NIST P-256 (secp256r1) key pairs and ECDH per FIPS 186-5 and SEC 1. Constant time in the secret scalar. Ported from BearSSL (ec_p256_m31.c, ec_secp256r1.c), Copyright (c) 2017 Thomas Pornin, MIT license; see NOTICE.
 
 ### CR_P256_PUBLIC_BYTES
 
@@ -1483,7 +1684,12 @@ Computes the public key 0x04 || X || Y (65 bytes) of the secret scalar sk.
 ### cr_p256_ecdh
 
 ```mettle
-export fn cr_p256_ecdh(shared: CrKey32*, sk: CrP256Secret*, peer: uint8*, peer_len: int64) -> int32
+export fn cr_p256_ecdh(
+  shared: CrKey32*,
+  sk: CrP256Secret*,
+  peer: uint8*,
+  peer_len: int64
+) -> int32
 ```
 
 Computes the P-256 ECDH shared secret, the 32-byte big-endian X of sk * peer; feed it to a KDF, never use it as a key.
@@ -1493,7 +1699,7 @@ Computes the P-256 ECDH shared secret, the 32-byte big-endian X of sk * peer; fe
 
 ## ecc/p384
 
-NIST P-384 (secp384r1) key pairs and ECDH per FIPS 186-5 and SEC 1, constant time in the secret scalar. Ported from BearSSL (ec_prime_i31.c, ec_secp384r1.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
+NIST P-384 (secp384r1) key pairs and ECDH per FIPS 186-5 and SEC 1. Constant time in the secret scalar. Ported from BearSSL (ec_prime_i31.c, ec_secp384r1.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
 
 ### CR_P384_PUBLIC_BYTES
 
@@ -1539,7 +1745,13 @@ Computes the public key 0x04 || X || Y (97 bytes) of the secret scalar sk.
 ### cr_p384_ecdh
 
 ```mettle
-export fn cr_p384_ecdh(shared: uint8*, shared_cap: int64, sk: CrP384Secret*, peer: uint8*, peer_len: int64) -> int32
+export fn cr_p384_ecdh(
+  shared: uint8*,
+  shared_cap: int64,
+  sk: CrP384Secret*,
+  peer: uint8*,
+  peer_len: int64
+) -> int32
 ```
 
 Computes the P-384 ECDH shared secret, the 48-byte big-endian X of sk * peer; feed it to a KDF, never use it as a key.
@@ -1549,7 +1761,7 @@ Computes the P-384 ECDH shared secret, the 48-byte big-endian X of sk * peer; fe
 
 ## ecc/ecdsa
 
-ECDSA on NIST P-256 and P-384: deterministic signatures (RFC 6979) and strict verification per FIPS 186-5. Ported from BearSSL (ecdsa_i31_sign_raw.c, ecdsa_i31_vrfy_raw.c, ecdsa_i31_bits.c, ecdsa_rta.c, ecdsa_atr.c, hmac_drbg.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
+ECDSA on NIST P-256 and P-384 with deterministic signatures (RFC 6979). Verification is strict per FIPS 186-5. Ported from BearSSL (ecdsa_i31_sign_raw.c, ecdsa_i31_vrfy_raw.c, ecdsa_i31_bits.c, ecdsa_rta.c, ecdsa_atr.c, hmac_drbg.c), Copyright (c) 2016 Thomas Pornin, MIT license; see NOTICE.
 
 ### CR_P256_ECDSA_SIG_MAX
 
@@ -1572,51 +1784,93 @@ Largest DER signature cr_p384_ecdsa_sign can write, in bytes.
 ### cr_p256_ecdsa_sign
 
 ```mettle
-export fn cr_p256_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, sk: CrP256Secret*) -> int32
+export fn cr_p256_ecdsa_sign(
+  sig: uint8*,
+  sig_cap: int64,
+  sig_len: int64*,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  sk: CrP256Secret*
+) -> int32
 ```
 
-Signs msg with ECDSA on P-256 (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512) and writes the DER signature (up to CR_P256_ECDSA_SIG_MAX = 72 bytes) to sig. The nonce is deterministic (RFC 6979). *sig_len is 0 on error. Signing time does not depend on sk or the nonce. The caller wipes sk when done.
+Signs msg with ECDSA on P-256; hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512. sig gets the DER signature, up to CR_P256_ECDSA_SIG_MAX = 72 bytes. The nonce is deterministic (RFC 6979). *sig_len is 0 on error. Signing time does not depend on sk or the nonce. The caller wipes sk when done.
 
 - **returns:** CR_OK; CR_E_ARG; CR_E_KEY if sk is not in [1, n-1]; CR_E_SPACE if sig_cap is below the DER length
 
 ### cr_p256_ecdsa_verify
 
 ```mettle
-export fn cr_p256_ecdsa_verify(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, pk: uint8*, pk_len: int64) -> bool
+export fn cr_p256_ecdsa_verify(
+  sig: uint8*,
+  sig_len: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  pk: uint8*,
+  pk_len: int64
+) -> bool
 ```
 
-Verifies an ECDSA P-256 signature over msg (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512). The 65-byte public key is fully validated and the signature must be strict DER with r and s in [1, n-1].
+Verifies an ECDSA P-256 signature over msg. hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512. The 65-byte public key is fully validated. The signature must be strict DER with r and s in [1, n-1].
 
 - **returns:** true only for a valid signature; false on every error (fails closed)
 
 ### cr_p384_ecdsa_sign
 
 ```mettle
-export fn cr_p384_ecdsa_sign(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, sk: CrP384Secret*) -> int32
+export fn cr_p384_ecdsa_sign(
+  sig: uint8*,
+  sig_cap: int64,
+  sig_len: int64*,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  sk: CrP384Secret*
+) -> int32
 ```
 
-Signs msg with ECDSA on P-384 (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512) and writes the DER signature (up to CR_P384_ECDSA_SIG_MAX = 104 bytes) to sig. The nonce is deterministic (RFC 6979). *sig_len is 0 on error. Signing time does not depend on sk or the nonce. The caller wipes sk when done.
+Signs msg with ECDSA on P-384; hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512. sig gets the DER signature, up to CR_P384_ECDSA_SIG_MAX = 104 bytes. The nonce is deterministic (RFC 6979). *sig_len is 0 on error. Signing time does not depend on sk or the nonce. The caller wipes sk when done.
 
 - **returns:** CR_OK; CR_E_ARG; CR_E_KEY if sk is not in [1, n-1]; CR_E_SPACE if sig_cap is below the DER length
 
 ### cr_p384_ecdsa_verify
 
 ```mettle
-export fn cr_p384_ecdsa_verify(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, pk: uint8*, pk_len: int64) -> bool
+export fn cr_p384_ecdsa_verify(
+  sig: uint8*,
+  sig_len: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  pk: uint8*,
+  pk_len: int64
+) -> bool
 ```
 
-Verifies an ECDSA P-384 signature over msg (hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512). The 97-byte public key is fully validated and the signature must be strict DER with r and s in [1, n-1].
+Verifies an ECDSA P-384 signature over msg. hash is CR_HASH_SHA256, CR_HASH_SHA384 or CR_HASH_SHA512. The 97-byte public key is fully validated. The signature must be strict DER with r and s in [1, n-1].
 
 - **returns:** true only for a valid signature; false on every error (fails closed)
 
 ## rsa/rsa
 
-RSA signing and verification: RSASSA-PKCS1-v1_5 and RSASSA-PSS (RFC 8017) over the 31-bit integers of cryptex/ecc/i31.
+RSASSA-PKCS1-v1_5 and RSASSA-PSS (RFC 8017) signing and verification over cryptex/ecc/i31.
 
 ### cr_rsa_verify_pkcs1
 
 ```mettle
-export fn cr_rsa_verify_pkcs1(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, mod: uint8*, mod_len: int64, e: uint8*, e_len: int64) -> bool
+export fn cr_rsa_verify_pkcs1(
+  sig: uint8*,
+  sig_len: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  mod: uint8*,
+  mod_len: int64,
+  e: uint8*,
+  e_len: int64
+) -> bool
 ```
 
 Verifies an RSASSA-PKCS1-v1_5 signature (RFC 8017 8.2.2) over msg; mod and e are big-endian and may carry leading zero bytes. Verification uses public data only and is not constant time.
@@ -1626,7 +1880,17 @@ Verifies an RSASSA-PKCS1-v1_5 signature (RFC 8017 8.2.2) over msg; mod and e are
 ### cr_rsa_verify_pss
 
 ```mettle
-export fn cr_rsa_verify_pss(sig: uint8*, sig_len: int64, msg: uint8*, n: int64, hash: int32, mod: uint8*, mod_len: int64, e: uint8*, e_len: int64) -> bool
+export fn cr_rsa_verify_pss(
+  sig: uint8*,
+  sig_len: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  mod: uint8*,
+  mod_len: int64,
+  e: uint8*,
+  e_len: int64
+) -> bool
 ```
 
 Verifies an RSASSA-PSS signature (RFC 8017 8.1.2) over msg; the salt is as long as the hash and MGF1 uses the same hash. Verification uses public data only and is not constant time.
@@ -1660,26 +1924,42 @@ An RSA private key: big-endian PKCS#1 fields (RFC 8017 A.1.2) n, e, p, q, dp, dq
 ### cr_rsa_sign_pss
 
 ```mettle
-export fn cr_rsa_sign_pss(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, key: CrRsaPrivate*) -> int32
+export fn cr_rsa_sign_pss(
+  sig: uint8*,
+  sig_cap: int64,
+  sig_len: int64*,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  key: CrRsaPrivate*
+) -> int32
 ```
 
-Signs msg with RSASSA-PSS (RFC 8017 8.1.1, 9.1.1) using a salt as long as the hash from cr_random_bytes; the signature is the modulus length and is verified with the public key before release. The signing time depends on the sizes of the key parts only, never on their values or the message.
+Signs msg with RSASSA-PSS (RFC 8017 8.1.1, 9.1.1) and a random salt as long as the hash. The signature is the modulus length and is verified with the public key before release. Signing time depends only on the sizes of the key parts, never on their values or the message.
 
 - **returns:** CR_OK; CR_E_ARG (null pointer, bad hash or key part); CR_E_SPACE with *sig_len the length needed; CR_E_INTERNAL (random source or fault check fails; sig is zeroed). On other errors *sig_len = 0.
 
 ### cr_rsa_sign_pkcs1
 
 ```mettle
-export fn cr_rsa_sign_pkcs1(sig: uint8*, sig_cap: int64, sig_len: int64*, msg: uint8*, n: int64, hash: int32, key: CrRsaPrivate*) -> int32
+export fn cr_rsa_sign_pkcs1(
+  sig: uint8*,
+  sig_cap: int64,
+  sig_len: int64*,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  key: CrRsaPrivate*
+) -> int32
 ```
 
-Signs msg with RSASSA-PKCS1-v1_5 (RFC 8017 8.2.1, 9.2); the signature is deterministic and the modulus length, and is verified with the public key before release. The signing time depends on the sizes of the key parts only, never on their values or the message.
+Signs msg with RSASSA-PKCS1-v1_5 (RFC 8017 8.2.1, 9.2); the signature is deterministic. The signature is the modulus length and is verified with the public key before release. Signing time depends only on the sizes of the key parts, never on their values or the message.
 
 - **returns:** CR_OK; CR_E_ARG (null pointer, bad hash or key part); CR_E_SPACE with *sig_len the length needed; CR_E_INTERNAL if the fault check fails (sig is zeroed). On other errors *sig_len = 0.
 
 ## recipes/signed
 
-Signed values: "value.SIG" with an HMAC-SHA256 tag (RFC 2104) over le64(len(purpose)) || purpose || value.
+Signed values "value.SIG", where SIG is HMAC-SHA256 (RFC 2104) over le64(len(purpose)) || purpose || value.
 
 ### CR_SIGNED_EXTRA
 
@@ -1702,20 +1982,34 @@ The most keys cr_signed_verify accepts.
 ### cr_signed_sign
 
 ```mettle
-export fn cr_signed_sign(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string) -> int32
+export fn cr_signed_sign(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  key: CrKey32*,
+  purpose: string,
+  value: string
+) -> int32
 ```
 
-Signs a value for a purpose: writes "value.SIG" with a 43-character base64url tag and no nul terminator. The value is not encrypted: anyone can read it. out must not overlap value.
+Signs a value for a purpose as "value.SIG" with a 43-character base64url tag. No nul terminator is written. The value is not encrypted: anyone can read it. out must not overlap value.
 
 - **returns:** CR_OK with *out_len = value.length + 44; CR_E_ARG (purpose length outside 1..255); CR_E_SPACE.
 
 ### cr_signed_verify
 
 ```mettle
-export fn cr_signed_verify(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string) -> int32
+export fn cr_signed_verify(
+  out_value: string*,
+  key_index: int32*,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  signed_value: string
+) -> int32
 ```
 
-Verifies "value.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation); all keys are tried with no early exit. purpose must equal the one used to sign. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
+Verifies "value.SIG" against up to 8 keys: keys[0] is current, the rest are for rotation. All keys are tried with no early exit. purpose must equal the one used to sign. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
 
 - **returns:** CR_OK with the value (a view into signed_value) and the matching key index; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
 
@@ -1731,26 +2025,42 @@ The bytes cr_signed_sign_until adds to a value: '.', 16 hex digits, '.', and the
 ### cr_signed_sign_until
 
 ```mettle
-export fn cr_signed_sign_until(out: uint8*, out_cap: int64, out_len: int64*, key: CrKey32*, purpose: string, value: string, expires: int64) -> int32
+export fn cr_signed_sign_until(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  key: CrKey32*,
+  purpose: string,
+  value: string,
+  expires: int64
+) -> int32
 ```
 
-Signs a value with an expiry: writes "value.EXP.SIG", EXP being 16 lowercase hex digits of expires (Unix seconds). The value and expiry are not encrypted: anyone can read them. out must not overlap value. This form never verifies as the plain cr_signed_sign form.
+Signs a value with an expiry as "value.EXP.SIG". EXP is expires (Unix seconds) as 16 lowercase hex digits. The value and expiry are not encrypted: anyone can read them. out must not overlap value. This form never verifies as the plain cr_signed_sign form.
 
 - **returns:** CR_OK with *out_len = value.length + 61; CR_E_ARG (expires < 0, purpose length outside 1..255); CR_E_SPACE.
 
 ### cr_signed_verify_until
 
 ```mettle
-export fn cr_signed_verify_until(out_value: string*, key_index: int32*, keys: CrKey32*, nkeys: int32, purpose: string, signed_value: string, now: int64) -> int32
+export fn cr_signed_verify_until(
+  out_value: string*,
+  key_index: int32*,
+  keys: CrKey32*,
+  nkeys: int32,
+  purpose: string,
+  signed_value: string,
+  now: int64
+) -> int32
 ```
 
-Verifies "value.EXP.SIG" against up to 8 keys (keys[0] current, the rest accepted for rotation) and checks EXP against now. Pass now in the same units as expires. The expiry is checked only after a key matched. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
+Verifies "value.EXP.SIG" against up to 8 keys and checks EXP against now. keys[0] is current and the rest are for rotation. Pass now in the same units as expires. The expiry is checked only after a key matched. A key_index above 0 means an older key signed it: re-sign with keys[0]. Keep signed_value alive while the value is used.
 
 - **returns:** CR_OK with the value (a view into signed_value) and the matching key index; CR_E_EXPIRED if authentic but now >= expires; CR_E_VERIFY; CR_E_ARG. On error *out_value = "" and *key_index = -1.
 
 ## recipes/token
 
-Machine tokens (SHA-256, FIPS 180-4) and human codes (HMAC-SHA256, RFC 2104) drawn from an alphabet; output is nul terminated.
+Machine tokens (SHA-256, FIPS 180-4) and human codes (HMAC-SHA256, RFC 2104) from an alphabet. Output is nul terminated.
 
 ### CR_TOKEN_BASE62
 
@@ -1818,7 +2128,14 @@ Most random characters a code may have.
 ### cr_token_new
 
 ```mettle
-export fn cr_token_new(out: uint8*, out_cap: int64, out_len: int64*, prefix: string, alphabet: int32, nchars: int64) -> int32
+export fn cr_token_new(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  prefix: string,
+  alphabet: int32,
+  nchars: int64
+) -> int32
 ```
 
 Generates a token: prefix, then nchars characters drawn uniformly from the alphabet, then a nul.
@@ -1841,7 +2158,7 @@ Checks that tok is prefix plus nchars characters from the alphabet; a format che
 export fn cr_token_bits(alphabet: int32, nchars: int64) -> int64
 ```
 
-Entropy of a random part in whole bits, rounded down (base62 5.954 bits per character, base32 5).
+Entropy of a random part in whole bits, rounded down. Base62 gives 5.954 bits per character, base32 gives 5.
 
 - **returns:** the bits, or -1 for an unknown alphabet or nchars outside 1..256.
 
@@ -1851,14 +2168,20 @@ Entropy of a random part in whole bits, rounded down (base62 5.954 bits per char
 export fn cr_token_hash(out: CrSha256*, tok: string) -> int32
 ```
 
-SHA-256 of the token text, for storing tokens of at least 128 bits only; store codes with cr_code_hash, since a short code is brute-forceable.
+SHA-256 of the token text, for storing tokens of at least 128 bits only. Store codes with cr_code_hash, since a short code is brute-forceable.
 
 - **returns:** CR_OK; CR_E_ARG for a null out.
 
 ### cr_code_new
 
 ```mettle
-export fn cr_code_new(out: uint8*, out_cap: int64, out_len: int64*, nchars: int64, group: int64) -> int32
+export fn cr_code_new(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  nchars: int64,
+  group: int64
+) -> int32
 ```
 
 Generates a random code of nchars (8..32) Crockford base32 characters with a '-' every group characters (0 for none), then a nul. The code is a secret until used: show it once and store only cr_code_hash of it. Use 10 or more characters (50 bits).
@@ -1871,7 +2194,7 @@ Generates a random code of nchars (8..32) Crockford base32 characters with a '-'
 export fn cr_code_normalize(out: uint8*, out_cap: int64, out_len: int64*, input: string) -> int32
 ```
 
-Normalizes typed text into the canonical code: skips '-' and ' ', lowercases, reads i and l as 1 and o as 0 (Crockford). out holds a secret code: the caller wipes it when done.
+Normalizes typed text into the canonical code. It skips '-' and ' ', lowercases, and reads i and l as 1 and o as 0 (Crockford). out holds a secret code: the caller wipes it when done.
 
 - **returns:** CR_OK with *out_len the normalized length (8..32, nul not counted); CR_E_DECODE for a bad byte or length; CR_E_SPACE; CR_E_ARG. On error out is wiped and *out_len = 0.
 
@@ -1881,13 +2204,13 @@ Normalizes typed text into the canonical code: skips '-' and ' ', lowercases, re
 export fn cr_code_hash(out: CrHmacSha256*, pepper: CrKey32*, code: string) -> int32
 ```
 
-Hashes a code for storage: HMAC-SHA256(pepper, "cryptex/code/v1" || normalized code); the pepper is a 32-byte secret kept outside the database. A plain SHA-256 of a code is brute-forceable from a leaked database. Keep the pepper outside the database, never beside the tags.
+Hashes a code for storage as HMAC-SHA256(pepper, "cryptex/code/v1" || normalized code). The pepper is a 32-byte secret kept outside the database. A plain SHA-256 of a code is brute-forceable from a leaked database. Keep the pepper outside the database, never beside the tags.
 
 - **returns:** CR_OK; CR_E_ARG; CR_E_DECODE if cr_code_normalize refuses the code. On error out is wiped.
 
 ## recipes/seal
 
-Sealed messages: XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha, RFC 8439) with the nonce inside the output.
+XChaCha20-Poly1305 sealed messages (draft-irtf-cfrg-xchacha, RFC 8439) that carry their nonce.
 
 ### CR_SEAL_OVERHEAD
 
@@ -1910,17 +2233,35 @@ The format version in the first nonce byte; cr_open accepts only this one.
 ### cr_seal
 
 ```mettle
-export fn cr_seal(out: uint8*, out_cap: int64, out_len: int64*, msg: uint8*, mlen: int64, ad: uint8*, adlen: int64, key: CrKey32*) -> int32
+export fn cr_seal(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  msg: uint8*,
+  mlen: int64,
+  ad: uint8*,
+  adlen: int64,
+  key: CrKey32*
+) -> int32
 ```
 
-Encrypts msg under key with a fresh nonce and authenticates ad; output is nonce || ciphertext || tag. out must not overlap msg. The caller wipes key and msg when done.
+Encrypts msg with a fresh nonce and authenticates ad; out is nonce || ciphertext || tag. out must not overlap msg. The caller wipes key and msg when done.
 
 - **returns:** CR_OK with *out_len = mlen + 40; CR_E_SPACE if out_cap is too small; CR_E_ARG; CR_E_INTERNAL.
 
 ### cr_open
 
 ```mettle
-export fn cr_open(out: uint8*, out_cap: int64, out_len: int64*, sealed: uint8*, slen: int64, ad: uint8*, adlen: int64, key: CrKey32*) -> int32
+export fn cr_open(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  sealed: uint8*,
+  slen: int64,
+  ad: uint8*,
+  adlen: int64,
+  key: CrKey32*
+) -> int32
 ```
 
 Verifies and decrypts a cr_seal message; on any failure *out_len = 0 and out is wiped. out must not overlap sealed. The caller wipes key and the plaintext when done.
@@ -1929,7 +2270,7 @@ Verifies and decrypts a cr_seal message; on any failure *out_len = 0 and out is 
 
 ## recipes/totp
 
-HOTP (RFC 4226), TOTP (RFC 6238), base32 (RFC 4648) and otpauth:// URIs; secret data never steers a branch or index.
+HOTP (RFC 4226), TOTP (RFC 6238), base32 (RFC 4648) and otpauth:// URIs; no branch or index depends on secret data.
 
 ### CR_TOTP_SECRET_BYTES
 
@@ -1953,7 +2294,14 @@ Computes an HOTP (RFC 4226 section 5) with 6, 7 or 8 digits; the secret is 1..64
 ### cr_totp
 
 ```mettle
-export fn cr_totp(out: uint32*, secret: uint8*, n: int64, unix_time: int64, period: int32, digits: int32) -> int32
+export fn cr_totp(
+  out: uint32*,
+  secret: uint8*,
+  n: int64,
+  unix_time: int64,
+  period: int32,
+  digits: int32
+) -> int32
 ```
 
 Computes a TOTP (RFC 6238, HMAC-SHA1): the HOTP of floor(unix_time / period); unix_time in seconds, period 1..300.
@@ -1963,7 +2311,16 @@ Computes a TOTP (RFC 6238, HMAC-SHA1): the HOTP of floor(unix_time / period); un
 ### cr_totp_verify
 
 ```mettle
-export fn cr_totp_verify(code: string, secret: uint8*, n: int64, unix_time: int64, period: int32, digits: int32, window: int32, matched_step: int64*) -> bool
+export fn cr_totp_verify(
+  code: string,
+  secret: uint8*,
+  n: int64,
+  unix_time: int64,
+  period: int32,
+  digits: int32,
+  window: int32,
+  matched_step: int64*
+) -> bool
 ```
 
 Checks a typed code against the steps from window before to window after the current one, in constant time with no early exit. A code stays valid for its whole step: keep the last accepted step per user and reject a matched step <= it. Throttle failed attempts.
@@ -1973,7 +2330,13 @@ Checks a typed code against the steps from window before to window after the cur
 ### cr_totp_secret_text
 
 ```mettle
-export fn cr_totp_secret_text(out: uint8*, out_cap: int64, out_len: int64*, secret: uint8*, n: int64) -> int32
+export fn cr_totp_secret_text(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  secret: uint8*,
+  n: int64
+) -> int32
 ```
 
 Writes a secret as RFC 4648 base32 (A-Z 2-7, no padding) plus a nul; out_cap must be at least (8n + 4) / 5 + 1. out holds the secret: the caller wipes it when done.
@@ -1983,7 +2346,12 @@ Writes a secret as RFC 4648 base32 (A-Z 2-7, no padding) plus a nul; out_cap mus
 ### cr_totp_secret_from_text
 
 ```mettle
-export fn cr_totp_secret_from_text(out: uint8*, out_cap: int64, out_len: int64*, text: string) -> int32
+export fn cr_totp_secret_from_text(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  text: string
+) -> int32
 ```
 
 Reads base32 text (any case, skipping spaces and '-', no '=' padding) into a secret; the text must be canonical. out is the secret: the caller wipes it when done.
@@ -1993,9 +2361,18 @@ Reads base32 text (any case, skipping spaces and '-', no '=' padding) into a sec
 ### cr_totp_uri
 
 ```mettle
-export fn cr_totp_uri(out: uint8*, out_cap: int64, out_len: int64*, issuer: string, account: string, secret_text: string, digits: int32, period: int32) -> int32
+export fn cr_totp_uri(
+  out: uint8*,
+  out_cap: int64,
+  out_len: int64*,
+  issuer: string,
+  account: string,
+  secret_text: string,
+  digits: int32,
+  period: int32
+) -> int32
 ```
 
-Builds the otpauth://totp URI for authenticator apps (percent-encoded issuer and account, SHA1), then a nul. out contains the secret: the caller wipes it when done.
+Builds the otpauth://totp URI for authenticator apps, then a nul. The issuer and account are percent-encoded; the algorithm is SHA1. out contains the secret: the caller wipes it when done.
 
 - **returns:** CR_OK with *out_len = URI length (nul not counted); CR_E_ARG (label empty, over 255 bytes or holding ':', secret_text not base32, digits outside 6..8, period outside 1..300); CR_E_SPACE. On error *out_len = 0.

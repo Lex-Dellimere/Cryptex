@@ -3,13 +3,11 @@
 
 import "cryptex/core/util";
 
-/// internal: loads 8 bytes as a big-endian uint64.
 export fn crx_ld64be(p: uint8*) -> uint64 {
   return ((uint64)p[0] << 56) | ((uint64)p[1] << 48) | ((uint64)p[2] << 40) | ((uint64)p[3] << 32)
     | ((uint64)p[4] << 24) | ((uint64)p[5] << 16) | ((uint64)p[6] << 8) | (uint64)p[7];
 }
 
-/// internal: stores a uint64 as 8 big-endian bytes.
 export fn crx_st64be(p: uint8*, v: uint64) {
   p[0] = (uint8)(v >> 56);
   p[1] = (uint8)(v >> 48);
@@ -21,7 +19,7 @@ export fn crx_st64be(p: uint8*, v: uint64) {
   p[7] = (uint8)v;
 }
 
-// Low 64 bits of the carry-less product of x and y, using integer multiplies on operands masked to every fourth bit.
+// Low 64 bits of the carry-less product x * y, from integer multiplies on every fourth bit.
 @inline fn crx_ghash_bmul64(x: uint64, y: uint64) -> uint64 {
   var x0: uint64 = x & (uint64)0x1111111111111111;
   var x1: uint64 = x & (uint64)0x2222222222222222;
@@ -52,7 +50,7 @@ export fn crx_st64be(p: uint8*, v: uint64) {
   return (x << 32) | (x >> 32);
 }
 
-/// internal: GHASH update (SP 800-38D 6.4): y = (y xor X) * h per 16-byte block, last block zero padded; y is all zero to start.
+/// y = (y xor X) * h per 16-byte block X (SP 800-38D 6.4), last block zero padded; y starts at 0.
 export fn crx_ghash_ctmul64(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   var tmp: uint8[16];
   var y1: uint64 = crx_ld64be(y);

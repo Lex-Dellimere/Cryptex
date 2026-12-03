@@ -23,11 +23,19 @@ fn main() -> int32 {
     tc_ok("row {r}: lengths", adlen >= 0 && mlen >= 0 && wlen == mlen + 16);
 
     var clen: int64 = 0;
-    tc_rc("row {r}: encrypt", cr_aead_encrypt(&ct[0], 1264, &clen, &msg[0], mlen, &ad[0], adlen, &nonce, &key), CR_OK);
+    tc_rc(
+      "row {r}: encrypt",
+      cr_aead_encrypt(&ct[0], 1264, &clen, &msg[0], mlen, &ad[0], adlen, &nonce, &key),
+      CR_OK
+    );
     tc_ok("row {r}: ciphertext", clen == wlen && cr_equal(&ct[0], &want[0], wlen));
 
     var plen: int64 = 0;
-    tc_rc("row {r}: decrypt", cr_aead_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key), CR_OK);
+    tc_rc(
+      "row {r}: decrypt",
+      cr_aead_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key),
+      CR_OK
+    );
     tc_ok("row {r}: plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
 
     var bit: uint8 = (uint8)(1 << (r % 8));
@@ -42,7 +50,11 @@ fn main() -> int32 {
         want[pos] = want[pos] ^ bit;
         tc_fill(&pt[0], 1264, 255);
         plen = 99;
-        tc_rc("row {r}: tampered {k}", cr_aead_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key), CR_E_VERIFY);
+        tc_rc(
+          "row {r}: tampered {k}",
+          cr_aead_decrypt(&pt[0], 1264, &plen, &want[0], wlen, &ad[0], adlen, &nonce, &key),
+          CR_E_VERIFY
+        );
         tc_ok("row {r}: tampered {k} wiped", plen == 0 && tc_all_zero(&pt[0], 1264));
         want[pos] = want[pos] ^ bit;
       }

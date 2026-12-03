@@ -1,4 +1,4 @@
-// Sealed messages (nonce || ciphertext || tag): layout, version byte, round trips and fail-closed opening.
+// Sealed messages (nonce || ciphertext || tag): layout, version byte, round trips, failed opens.
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
@@ -18,17 +18,29 @@ fn main() -> int32 {
   // but its nonce starts with 0x40, not version 1, so cr_open refuses it.
   var sv: uint8[200];
   tc_unhex("404142434445464748494a4b4c4d4e4f5051525354555657", &sv[0], 24);
-  tc_unhex("bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52e", &sv[24], mlen);
+  tc_unhex(
+    "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52e",
+    &sv[24],
+    mlen
+  );
   tc_unhex("c0875924c1c7987947deafd8780acf49", &sv[24 + mlen], 16);
   var slen: int64 = mlen + CR_SEAL_OVERHEAD;
   var out: uint8[200];
   var olen: int64 = 99;
   tc_ok("overhead", CR_SEAL_OVERHEAD == 40);
-  tc_rc("A.3.1 other version", cr_open(&out[0], 200, &olen, &sv[0], slen, &ad[0], 12, &key), CR_E_VERIFY);
+  tc_rc(
+    "A.3.1 other version",
+    cr_open(&out[0], 200, &olen, &sv[0], slen, &ad[0], 12, &key),
+    CR_E_VERIFY
+  );
   tc_ok("A.3.1 other version: wiped", olen == 0 && tc_all_zero(&out[0], 200));
   // With the version byte set, the same bytes are a different nonce: the tag fails.
   sv[0] = (uint8)CR_SEAL_VERSION;
-  tc_rc("A.3.1 version patched", cr_open(&out[0], 200, &olen, &sv[0], slen, &ad[0], 12, &key), CR_E_VERIFY);
+  tc_rc(
+    "A.3.1 version patched",
+    cr_open(&out[0], 200, &olen, &sv[0], slen, &ad[0], 12, &key),
+    CR_E_VERIFY
+  );
 
   var k2: CrKey32;
   tc_rc("keygen", cr_aead_keygen(&k2), CR_OK);
@@ -46,7 +58,11 @@ fn main() -> int32 {
   }
   var lo: uint8[200];
   var lol: int64 = 0;
-  tc_rc("layout via aead", cr_aead_decrypt(&lo[0], 200, &lol, &box[24], blen - 24, &ad[0], 12, &bn, &k2), CR_OK);
+  tc_rc(
+    "layout via aead",
+    cr_aead_decrypt(&lo[0], 200, &lol, &box[24], blen - 24, &ad[0], 12, &bn, &k2),
+    CR_OK
+  );
   tc_ok("layout plaintext", lol == mlen && cr_equal(&lo[0], pt.chars, mlen));
 
   var exact: uint8[200];
@@ -74,7 +90,11 @@ fn main() -> int32 {
   tc_fill(&out[0], 200, 255);
   olen = 99;
   box[3] = box[3] ^ 1;
-  tc_rc("tampered nonce", cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2), CR_E_VERIFY);
+  tc_rc(
+    "tampered nonce",
+    cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2),
+    CR_E_VERIFY
+  );
   tc_ok("tampered nonce: no length", olen == 0);
   tc_ok("tampered nonce: output wiped", tc_all_zero(&out[0], 200));
   box[3] = box[3] ^ 1;
@@ -82,7 +102,11 @@ fn main() -> int32 {
   tc_fill(&out[0], 200, 255);
   olen = 99;
   box[30] = box[30] ^ 1;
-  tc_rc("tampered ciphertext", cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2), CR_E_VERIFY);
+  tc_rc(
+    "tampered ciphertext",
+    cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2),
+    CR_E_VERIFY
+  );
   tc_ok("tampered ciphertext: no length", olen == 0);
   tc_ok("tampered ciphertext: output wiped", tc_all_zero(&out[0], 200));
   box[30] = box[30] ^ 1;
@@ -110,7 +134,11 @@ fn main() -> int32 {
   tc_ok("wrong key: no length", olen == 0);
   tc_ok("wrong key: output wiped", tc_all_zero(&out[0], 200));
   k2.b[31] = k2.b[31] ^ 1;
-  tc_rc("open still ok after failures", cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2), CR_OK);
+  tc_rc(
+    "open still ok after failures",
+    cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2),
+    CR_OK
+  );
 
   tc_fill(&out[0], 200, 255);
   olen = 99;
@@ -121,7 +149,11 @@ fn main() -> int32 {
   elen = 99;
   tc_rc("seal space", cr_seal(&exact[0], mlen + 39, &elen, pt.chars, mlen, 0, 0, &k2), CR_E_SPACE);
   tc_ok("seal space: no length", elen == 0);
-  tc_rc("open space", cr_open(&out[0], slen - 41, &olen, &box[0], blen, &ad[0], 12, &k2), CR_E_SPACE);
+  tc_rc(
+    "open space",
+    cr_open(&out[0], slen - 41, &olen, &box[0], blen, &ad[0], 12, &k2),
+    CR_E_SPACE
+  );
   tc_ok("open space: no length", olen == 0);
 
   tc_rc("seal null key", cr_seal(&box2[0], 200, &blen2, pt.chars, mlen, 0, 0, 0), CR_E_ARG);

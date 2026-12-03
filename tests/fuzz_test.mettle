@@ -34,7 +34,7 @@ fn rnd() -> uint64 {
   return z ^ (z >> 31);
 }
 
-// 0..n-1
+// Returns a random number in 0..n-1.
 fn rn(n: int64) -> int64 {
   if (n <= 1) { return 0; }
   return (int64)(rnd() % (uint64)n);
@@ -60,8 +60,7 @@ fn cp(dst: uint8*, src: uint8*, n: int64) {
   }
 }
 
-// Guard pages: the data page of each slot is read-write, the page after it stays
-// PROT_NONE.
+// Each slot has a read-write data page followed by a PROT_NONE guard page.
 fn guard_init() {
   // prot 0 is PROT_NONE; flags 34 is MAP_PRIVATE | MAP_ANONYMOUS, 50 adds MAP_FIXED.
   g_gbase = syscall(CRX_SYS_MMAP, 0, SLOTS * 2 * PAGE, 0, 34, -1, 0);
@@ -77,8 +76,8 @@ fn guard_init() {
   tc_ok("guard out", mo == g_obase);
 }
 
-// n writable bytes ending exactly at a guard page (a ring of slots; at most a few
-// are live at once).
+// Returns n writable bytes that end exactly at a guard page.
+// The slots form a ring, so only a few are live at once.
 fn gal(n: int64) -> uint8* {
   var slot: int64 = g_gnext % SLOTS;
   g_gnext = g_gnext + 1;
@@ -133,8 +132,8 @@ fn chk(name: string, cond: bool, p: uint8*, n: int64) {
   }
 }
 
-// Output buffer g_o of cap bytes ending exactly at a guard page, filled with a pattern,
-// with a canary run in front of it (a write before the start is caught by can_ok).
+// Points g_o at cap pattern-filled bytes that end exactly at a guard page, after a canary run.
+// can_ok catches a write before the start.
 fn can_set(cap: int64) {
   g_o = (uint8*)(g_obase + OUT_PAGES * PAGE - cap);
   var i: int64 = 0;
@@ -275,14 +274,22 @@ var g_ref: uint8[1024];
 
 fn encode_one(is_hex: bool, txt: uint8*, n: int64, cap: int64) {
   var rl: int64 = 0;
-  if (is_hex) { rl = ref_hex(txt, n, &g_ref[0]); } else { rl = ref_b64(txt, n, &g_ref[0]); }
+  if (is_hex) {
+    rl = ref_hex(txt, n, &g_ref[0]);
+  } else {
+    rl = ref_b64(txt, n, &g_ref[0]);
+  }
   var need: int64 = n / 2;
   if (!is_hex) { need = n * 3 / 4; }
   var t: uint8* = dup(txt, n);
   can_set(cap);
   var ol: int64 = 777;
   var rc: int32 = 0;
-  if (is_hex) { rc = cr_hex_decode(g_o, cap, &ol, t, n); } else { rc = cr_base64url_decode(g_o, cap, &ol, t, n); }
+  if (is_hex) {
+    rc = cr_hex_decode(g_o, cap, &ol, t, n);
+  } else {
+    rc = cr_base64url_decode(g_o, cap, &ol, t, n);
+  }
   chk("encode status", is_status(rc), txt, n);
   chk("encode canary", can_ok(cap), txt, n);
   if (rl >= 0 && cap >= need) {
@@ -315,7 +322,11 @@ fn fuzz_encode() {
       var rawn: int64 = rn(100);
       rfill(&raw[0], rawn);
       var el: int64 = 0;
-      if (is_hex) { cr_hex_encode(&buf[0], 400, &el, &raw[0], rawn); } else { cr_base64url_encode(&buf[0], 400, &el, &raw[0], rawn); }
+      if (is_hex) {
+        cr_hex_encode(&buf[0], 400, &el, &raw[0], rawn);
+      } else {
+        cr_base64url_encode(&buf[0], 400, &el, &raw[0], rawn);
+      }
       n = el;
       mutate(&buf[0], &n, 500);
     }
@@ -324,7 +335,11 @@ fn fuzz_encode() {
       if (rn(4) != 0 && is_hex) { n = n - n % 2; }
       var i: int64 = 0;
       while (i < n) {
-        if (is_hex) { buf[i] = pick(hexa); } else { buf[i] = pick(b64a); }
+        if (is_hex) {
+          buf[i] = pick(hexa);
+        } else {
+          buf[i] = pick(b64a);
+        }
         i = i + 1;
       }
       var nb: int64 = rn(3);
@@ -340,7 +355,10 @@ fn fuzz_encode() {
     var cm: int64 = rn(6);
     if (cm == 0) { cap = 0; }
     if (cm == 1) { cap = rn(need + 2); }
-    if (cm == 2) { cap = need - 1; if (cap < 0) { cap = 0; } }
+    if (cm == 2) {
+      cap = need - 1;
+      if (cap < 0) { cap = 0; }
+    }
     encode_one(is_hex, &buf[0], n, cap);
     tried = tried + 1;
     r = r + 1;
@@ -360,7 +378,15 @@ fn new_keys(n: int64) {
   }
 }
 
-fn signed_expect_fail(name: string, rc: int32, want: int32, v: string, ki: int32, p: uint8*, n: int64) {
+fn signed_expect_fail(
+  name: string,
+  rc: int32,
+  want: int32,
+  v: string,
+  ki: int32,
+  p: uint8*,
+  n: int64
+) {
   chk(name, rc == want && v.length == 0 && ki == -1, p, n);
 }
 
@@ -435,7 +461,12 @@ fn fuzz_signed() {
     if (sc == 0) {
       var s: uint8* = dup(&g_sbuf[0], sl);
       rc = cr_signed_verify(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s, sl));
-      chk("signed valid", rc == CR_OK && kidx == (int32)ki && same(out.chars, (int64)out.length, vp, vlen), s, sl);
+      chk(
+        "signed valid",
+        rc == CR_OK && kidx == (int32)ki && same(out.chars, (int64)out.length, vp, vlen),
+        s,
+        sl
+      );
       gfree(s);
     }
     if (sc == 1 || sc == 2) {
@@ -495,7 +526,14 @@ fn fuzz_signed() {
       var pb: uint8* = gal(300);
       rfill(pb, 300);
       kidx = 55;
-      rc = cr_signed_verify(&out, &kidx, &g_keys[0], (int32)nk, text_of(pb, 256 + rn(40)), text_of(s5, sl));
+      rc = cr_signed_verify(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        text_of(pb, 256 + rn(40)),
+        text_of(s5, sl)
+      );
       signed_expect_fail("signed long purpose", rc, CR_E_ARG, out, kidx, s5, sl);
       gfree(pe);
       gfree(pb);
@@ -510,7 +548,15 @@ fn fuzz_signed() {
     }
     if (sc == 7) {
       var un: int64 = 0;
-      rc = cr_signed_sign_until(&g_sbuf[0], 600, &un, &g_keys[ki], purpose, value, rn(1099511627776));
+      rc = cr_signed_sign_until(
+        &g_sbuf[0],
+        600,
+        &un,
+        &g_keys[ki],
+        purpose,
+        value,
+        rn(1099511627776)
+      );
       var s6: uint8* = dup(&g_sbuf[0], un);
       rc = cr_signed_verify(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s6, un));
       signed_expect_fail("signed given until form", rc, CR_E_VERIFY, out, kidx, s6, un);
@@ -544,7 +590,15 @@ fn fuzz_signed_until() {
     if (rn(8) == 0) { expires = 9223372036854775807 - rn(4); }
     if (rn(8) == 0) { expires = rn(3); }
     var sl: int64 = 0;
-    var rc: int32 = cr_signed_sign_until(&g_sbuf[0], 600, &sl, &g_keys[ki], purpose, value, expires);
+    var rc: int32 = cr_signed_sign_until(
+      &g_sbuf[0],
+      600,
+      &sl,
+      &g_keys[ki],
+      purpose,
+      value,
+      expires
+    );
     chk("until sign", rc == CR_OK && sl == vlen + CR_SIGNED_UNTIL_EXTRA, vp, vlen);
     cp(&g_sbuf2[0], &g_sbuf[0], sl);
     var now: int64 = expires - 1 - rn(100000);
@@ -562,7 +616,12 @@ fn fuzz_signed_until() {
       var s: uint8* = dup(&g_sbuf[0], sl);
       rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s, sl), now);
       if (want == CR_OK) {
-        chk("until valid", rc == CR_OK && kidx == (int32)ki && same(out.chars, (int64)out.length, vp, vlen), s, sl);
+        chk(
+          "until valid",
+          rc == CR_OK && kidx == (int32)ki && same(out.chars, (int64)out.length, vp, vlen),
+          s,
+          sl
+        );
       } else {
         signed_expect_fail("until expired", rc, CR_E_EXPIRED, out, kidx, s, sl);
       }
@@ -571,7 +630,15 @@ fn fuzz_signed_until() {
     if (sc == 1 || sc == 2) {
       mutate(&g_sbuf[0], &inl, 600);
       var s1: uint8* = dup(&g_sbuf[0], inl);
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s1, inl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        purpose,
+        text_of(s1, inl),
+        now
+      );
       if (same(&g_sbuf[0], inl, &g_sbuf2[0], sl)) {
         chk("until noop mutation", rc == want, s1, inl);
       } else {
@@ -583,7 +650,15 @@ fn fuzz_signed_until() {
       inl = rn(150);
       rfill(&g_sbuf[0], inl);
       var s2: uint8* = dup(&g_sbuf[0], inl);
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s2, inl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        purpose,
+        text_of(s2, inl),
+        now
+      );
       signed_expect_fail("until random", rc, CR_E_VERIFY, out, kidx, s2, inl);
       gfree(s2);
     }
@@ -596,7 +671,15 @@ fn fuzz_signed_until() {
       rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], bn, purpose, text_of(s3, sl), now);
       signed_expect_fail("until bad nkeys", rc, CR_E_ARG, out, kidx, s3, sl);
       kidx = 55;
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, text_of(pp, 0), text_of(s3, sl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        text_of(pp, 0),
+        text_of(s3, sl),
+        now
+      );
       signed_expect_fail("until empty purpose", rc, CR_E_ARG, out, kidx, s3, sl);
       gfree(s3);
     }
@@ -604,14 +687,30 @@ fn fuzz_signed_until() {
       var pl: int64 = 0;
       cr_signed_sign(&g_sbuf[0], 600, &pl, &g_keys[ki], purpose, value);
       var s4: uint8* = dup(&g_sbuf[0], pl);
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s4, pl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        purpose,
+        text_of(s4, pl),
+        now
+      );
       signed_expect_fail("until given plain form", rc, CR_E_VERIFY, out, kidx, s4, pl);
       gfree(s4);
     }
     if (sc == 7) {
       inl = sig_junk(&g_sbuf[0], 1);
       var s7: uint8* = dup(&g_sbuf[0], inl);
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s7, inl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        purpose,
+        text_of(s7, inl),
+        now
+      );
       signed_expect_fail("until junk", rc, CR_E_VERIFY, out, kidx, s7, inl);
       gfree(s7);
     }
@@ -624,7 +723,15 @@ fn fuzz_signed_until() {
       if (shape == 1) { s5[pos + rn(16)] = 45; }
       if (shape == 2) { s5[pos + 16] = 0; }
       if (shape == 3) { bad = false; }
-      rc = cr_signed_verify_until(&out, &kidx, &g_keys[0], (int32)nk, purpose, text_of(s5, sl), now);
+      rc = cr_signed_verify_until(
+        &out,
+        &kidx,
+        &g_keys[0],
+        (int32)nk,
+        purpose,
+        text_of(s5, sl),
+        now
+      );
       if (same(s5, sl, &g_sbuf2[0], sl)) {
         bad = false;
       }
@@ -665,7 +772,14 @@ fn params_ok(alphabet: int32, nchars: int64) -> bool {
   return false;
 }
 
-fn ref_token(tok: uint8*, tl: int64, pre: uint8*, pl: int64, alphabet: int32, nchars: int64) -> bool {
+fn ref_token(
+  tok: uint8*,
+  tl: int64,
+  pre: uint8*,
+  pl: int64,
+  alphabet: int32,
+  nchars: int64
+) -> bool {
   if (!params_ok(alphabet, nchars)) { return false; }
   if (tl != pl + nchars) { return false; }
   var i: int64 = 0;
@@ -786,7 +900,12 @@ fn code_one(txt: uint8*, n: int64, cap: int64) {
   chk("code canary", can_ok(cap), txt, n);
   if (rl >= 8 && rl <= 32) {
     if (cap >= rl + 1) {
-      chk("code normalized", rc == CR_OK && ol == rl && same(g_o, ol, &g_ref[0], rl) && g_o[rl] == 0, txt, n);
+      chk(
+        "code normalized",
+        rc == CR_OK && ol == rl && same(g_o, ol, &g_ref[0], rl) && g_o[rl] == 0,
+        txt,
+        n
+      );
     } else {
       chk("code small cap", rc == CR_E_SPACE && ol == 0 && out_zero(cap), txt, n);
     }
@@ -880,7 +999,15 @@ fn fuzz_code() {
   report("code", tried);
 }
 
-fn totp_hit(code: uint8*, clen: int64, secret: uint8*, n: int64, step: int64, period: int32, digits: int32) -> bool {
+fn totp_hit(
+  code: uint8*,
+  clen: int64,
+  secret: uint8*,
+  n: int64,
+  step: int64,
+  period: int32,
+  digits: int32
+) -> bool {
   if (clen != (int64)digits) { return false; }
   var v: uint32 = 0;
   if (cr_totp(&v, secret, n, step * (int64)period, period, digits) != CR_OK) { return false; }
@@ -895,7 +1022,18 @@ fn totp_hit(code: uint8*, clen: int64, secret: uint8*, n: int64, step: int64, pe
   return same(&tmp[0], clen, code, clen);
 }
 
-fn totp_check(label: string, code: uint8*, clen: int64, secret: uint8*, n: int64, t: int64, period: int32, digits: int32, window: int32, use_ms: bool) {
+fn totp_check(
+  label: string,
+  code: uint8*,
+  clen: int64,
+  secret: uint8*,
+  n: int64,
+  t: int64,
+  period: int32,
+  digits: int32,
+  window: int32,
+  use_ms: bool
+) {
   var cur: int64 = t / (int64)period;
   var hit: bool = false;
   var k: int64 = -(int64)window;
@@ -1245,7 +1383,12 @@ fn fuzz_seal() {
       if (ml == 0) {
         chk("open exact cap 0", rc == CR_OK && ol == 0, b5, bl);
       } else {
-        chk("open small cap", rc == CR_E_SPACE && ol == 0 && out_zero(small) && can_ok(small), b5, bl);
+        chk(
+          "open small cap",
+          rc == CR_E_SPACE && ol == 0 && out_zero(small) && can_ok(small),
+          b5,
+          bl
+        );
       }
       gfree(b5);
     }
@@ -1358,7 +1501,12 @@ fn fuzz_pwhash() {
         chk("pw null hash", !cr_pwhash_verify(0, pq, pwl), &buf[0], n);
         chk("pw null hash rehash", cr_pwhash_needs_rehash(0, 1), &buf[0], n);
         tc_fill(&base.b[0], 128, 66);
-        chk("pw unterminated", !cr_pwhash_verify(&base, pq, pwl) && cr_pwhash_needs_rehash(&base, 1), &buf[0], n);
+        chk(
+          "pw unterminated",
+          !cr_pwhash_verify(&base, pq, pwl) && cr_pwhash_needs_rehash(&base, 1),
+          &buf[0],
+          n
+        );
       } else {
         var pos: int64 = 0;
         var k: int64 = 1 + rn(4);
@@ -1409,7 +1557,10 @@ fn fuzz_pwhash() {
     if (sc == 3 || sc == 4) {
       var n2: int64 = rn(135);
       rfill(&buf[0], n2);
-      if (sc == 4 && n2 > 20) { var d: int64 = lit(&buf[0], "$argon2id$v=19$m="); chk("pw prefix", d == 17, &buf[0], n2); }
+      if (sc == 4 && n2 > 20) {
+        var d: int64 = lit(&buf[0], "$argon2id$v=19$m=");
+        chk("pw prefix", d == 17, &buf[0], n2);
+      }
       pw_hostile(&buf[0], n2, &pw[0], pwl, rn(4) != 0);
     }
     if (sc == 5 || sc == 6) {
@@ -1472,8 +1623,14 @@ fn fuzz_pwhash() {
       pos3 = pos3 + std_b64(&buf[pos3], &raw2[0], hl2);
       var hh: CrPwHash;
       load_hash(&hh, &buf[0], pos3, true);
-      var want_same: bool = m == mems[preset - 1] && t == opss[preset - 1] && sl2 == 16 && hl2 == 32;
-      chk("pw rehash well formed", cr_pwhash_needs_rehash(&hh, preset) == !want_same, &buf[0], pos3);
+      var want_same: bool = m == mems[preset - 1] && t == opss[preset - 1] && sl2 == 16 &&
+        hl2 == 32;
+      chk(
+        "pw rehash well formed",
+        cr_pwhash_needs_rehash(&hh, preset) == !want_same,
+        &buf[0],
+        pos3
+      );
       chk("pw rehash bad preset", cr_pwhash_needs_rehash(&hh, (int32)(4 + rn(100))), &buf[0], pos3);
     }
     tried = tried + 1;
@@ -1488,15 +1645,37 @@ var g_n12: CrNonce12;
 var g_gcm: CrAesGcm;
 var g_gcm_len: int64 = 16;
 
-fn aead_enc(kind: int64, ct: uint8*, cap: int64, cl: int64*, msg: uint8*, ml: int64, ad: uint8*, al: int64) -> int32 {
+fn aead_enc(
+  kind: int64,
+  ct: uint8*,
+  cap: int64,
+  cl: int64*,
+  msg: uint8*,
+  ml: int64,
+  ad: uint8*,
+  al: int64
+) -> int32 {
   if (kind == 0) { return cr_aead_encrypt(ct, cap, cl, msg, ml, ad, al, &g_n24, &g_k32); }
-  if (kind == 1) { return cr_chacha20poly1305_encrypt(ct, cap, cl, msg, ml, ad, al, &g_n12, &g_k32); }
+  if (kind == 1) {
+    return cr_chacha20poly1305_encrypt(ct, cap, cl, msg, ml, ad, al, &g_n12, &g_k32);
+  }
   return cr_aes_gcm_encrypt(&g_gcm, ct, cap, cl, msg, ml, ad, al, &g_n12);
 }
 
-fn aead_dec(kind: int64, pt: uint8*, cap: int64, pl: int64*, ct: uint8*, cl: int64, ad: uint8*, al: int64) -> int32 {
+fn aead_dec(
+  kind: int64,
+  pt: uint8*,
+  cap: int64,
+  pl: int64*,
+  ct: uint8*,
+  cl: int64,
+  ad: uint8*,
+  al: int64
+) -> int32 {
   if (kind == 0) { return cr_aead_decrypt(pt, cap, pl, ct, cl, ad, al, &g_n24, &g_k32); }
-  if (kind == 1) { return cr_chacha20poly1305_decrypt(pt, cap, pl, ct, cl, ad, al, &g_n12, &g_k32); }
+  if (kind == 1) {
+    return cr_chacha20poly1305_decrypt(pt, cap, pl, ct, cl, ad, al, &g_n12, &g_k32);
+  }
   return cr_aes_gcm_decrypt(&g_gcm, pt, cap, pl, ct, cl, ad, al, &g_n12);
 }
 
@@ -1593,8 +1772,17 @@ fn fuzz_aead() {
       cp(&nn.b[0], &g_n24.b[0], 24);
       var nn12: CrNonce12;
       cp(&nn12.b[0], &g_n12.b[0], 12);
-      if (kind == 0) { flips(&g_n24.b[0], 24); } else { flips(&g_n12.b[0], 12); }
-      var nsame: bool = same(&nn.b[0], 24, &g_n24.b[0], 24) && same(&nn12.b[0], 12, &g_n12.b[0], 12);
+      if (kind == 0) {
+        flips(&g_n24.b[0], 24);
+      } else {
+        flips(&g_n12.b[0], 12);
+      }
+      var nsame: bool = same(
+        &nn.b[0],
+        24,
+        &g_n24.b[0],
+        24
+      ) && same(&nn12.b[0], 12, &g_n12.b[0], 12);
       rc = aead_dec(kind, g_o, cap, &pl, c4, cl, adp, al);
       if (nsame) {
         chk("aead nonce noop", rc == CR_OK, c4, cl);
@@ -1788,7 +1976,12 @@ fn fuzz_ed25519() {
     }
     var m: uint8* = dup(&mb[0], ml);
     var got: bool = ed_verify(&sg2[0], m, ml, &pk2[0]);
-    var valid: bool = same(&sg2[0], 64, &f2->sig[0], 64) && same(&pk2[0], 32, &f2->pk[0], 32) && msg_noop;
+    var valid: bool = same(
+      &sg2[0],
+      64,
+      &f2->sig[0],
+      64
+    ) && same(&pk2[0], 32, &f2->pk[0], 32) && msg_noop;
     if (sc == 9) {
       var which: int64 = rn(4);
       var s9: CrEd25519Sig;
@@ -1875,14 +2068,30 @@ fn ec_make_fixtures(curve: int64) {
   }
 }
 
-fn ec_verify(curve: int64, sig: uint8*, sl: int64, msg: uint8*, n: int64, hash: int32, pk: uint8*, pkl: int64) -> bool {
+fn ec_verify(
+  curve: int64,
+  sig: uint8*,
+  sl: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  pk: uint8*,
+  pkl: int64
+) -> bool {
   if (curve == 256) { return cr_p256_ecdsa_verify(sig, sl, msg, n, hash, pk, pkl); }
   return cr_p384_ecdsa_verify(sig, sl, msg, n, hash, pk, pkl);
 }
 
-// ECDH with the fixture's secret (or sk when non-null). Returns the status; *wiped tells
-// whether the shared buffer was all zero afterwards.
-fn ec_ecdh(curve: int64, sk: uint8*, peer: uint8*, pl: int64, wiped: bool*, canary_ok: bool*) -> int32 {
+// ECDH with the fixture's secret, or with sk when non-null; returns the status.
+// *wiped is true if the shared buffer was all zero afterwards.
+fn ec_ecdh(
+  curve: int64,
+  sk: uint8*,
+  peer: uint8*,
+  pl: int64,
+  wiped: bool*,
+  canary_ok: bool*
+) -> int32 {
   var rc: int32 = 0;
   if (curve == 256) {
     var s: CrP256Secret;
@@ -1982,9 +2191,19 @@ fn fuzz_ecdh(curve: int64) {
       var m: int64 = rn(4);
       tc_fill(&sk2[0], 48, 0);
       if (m == 1) { tc_fill(&sk2[0], 48, 255); }
-      if (m == 2) { if (curve == 256) { cp(&sk2[0], &g_n256[0], 32); } else { cp(&sk2[0], &g_n384[0], 48); } }
+      if (m == 2) {
+        if (curve == 256) {
+          cp(&sk2[0], &g_n256[0], 32);
+        } else {
+          cp(&sk2[0], &g_n384[0], 48);
+        }
+      }
       if (m == 3) {
-        if (curve == 256) { cp(&sk2[0], &g_n256[0], 32); } else { cp(&sk2[0], &g_n384[0], 48); }
+        if (curve == 256) {
+          cp(&sk2[0], &g_n256[0], 32);
+        } else {
+          cp(&sk2[0], &g_n384[0], 48);
+        }
         sk2[nb - 1] = (uint8)(sk2[nb - 1] + 1 + rn(10));
       }
       var vq: uint8* = dup(&f->pk[0], f->pkl);
@@ -1995,7 +2214,11 @@ fn fuzz_ecdh(curve: int64) {
     tried = tried + 1;
     r = r + 1;
   }
-  if (curve == 256) { report("p256_ecdh", tried); } else { report("p384_ecdh", tried); }
+  if (curve == 256) {
+    report("p256_ecdh", tried);
+  } else {
+    report("p384_ecdh", tried);
+  }
 }
 
 fn put_int(b: uint8*, pos: int64, v: uint8*, vl: int64) -> int64 {
@@ -2226,7 +2449,11 @@ fn fuzz_ecdsa(curve: int64) {
     tried = tried + 1;
     r = r + 1;
   }
-  if (curve == 256) { report("p256_ecdsa", tried); } else { report("p384_ecdsa", tried); }
+  if (curve == 256) {
+    report("p256_ecdsa", tried);
+  } else {
+    report("p384_ecdsa", tried);
+  }
 }
 
 struct RsaFx {
@@ -2257,7 +2484,18 @@ fn rsa_load(f: RsaFx*, row: string) {
   f->sl = tc_unhex(tc_field(row, 4), &f->sig[0], 520);
 }
 
-fn rsa_verify(pss: bool, sig: uint8*, sl: int64, msg: uint8*, n: int64, hash: int32, mod: uint8*, ml: int64, e: uint8*, el: int64) -> bool {
+fn rsa_verify(
+  pss: bool,
+  sig: uint8*,
+  sl: int64,
+  msg: uint8*,
+  n: int64,
+  hash: int32,
+  mod: uint8*,
+  ml: int64,
+  e: uint8*,
+  el: int64
+) -> bool {
   if (pss) { return cr_rsa_verify_pss(sig, sl, msg, n, hash, mod, ml, e, el); }
   return cr_rsa_verify_pkcs1(sig, sl, msg, n, hash, mod, ml, e, el);
 }
@@ -2298,10 +2536,19 @@ fn fuzz_rsa_real(pss: bool) {
       sl = f->nl;
       if (m == 0) { cp(&sg[0], &f->n[0], sl); }
       if (m == 1) { tc_fill(&sg[0], sl, 0); }
-      if (m == 2) { tc_fill(&sg[0], sl, 0); sg[sl - 1] = 1; }
-      if (m == 3) { cp(&sg[0], &f->n[0], sl); sg[sl - 1] = (uint8)(sg[sl - 1] - 1); }
+      if (m == 2) {
+        tc_fill(&sg[0], sl, 0);
+        sg[sl - 1] = 1;
+      }
+      if (m == 3) {
+        cp(&sg[0], &f->n[0], sl);
+        sg[sl - 1] = (uint8)(sg[sl - 1] - 1);
+      }
       if (m == 4) { tc_fill(&sg[0], sl, 255); }
-      if (m == 5) { cp(&sg[0], &f->n[0], sl); sg[sl - 1] = (uint8)(sg[sl - 1] + 1 + rn(20)); }
+      if (m == 5) {
+        cp(&sg[0], &f->n[0], sl);
+        sg[sl - 1] = (uint8)(sg[sl - 1] + 1 + rn(20));
+      }
     }
     if (sc == 5) {
       mutate(&mg[0], &ml, 300);
@@ -2350,7 +2597,11 @@ fn fuzz_rsa_real(pss: bool) {
     tried = tried + 1;
     r = r + 1;
   }
-  if (pss) { report("rsa_pss_real_key", tried); } else { report("rsa_pkcs1_real_key", tried); }
+  if (pss) {
+    report("rsa_pss_real_key", tried);
+  } else {
+    report("rsa_pkcs1_real_key", tried);
+  }
 }
 
 fn fuzz_rsa_random(pss: bool) {
@@ -2406,10 +2657,24 @@ fn fuzz_rsa_random(pss: bool) {
     tried = tried + 1;
     r = r + 1;
   }
-  if (pss) { report("rsa_pss_random_key", tried); } else { report("rsa_pkcs1_random_key", tried); }
+  if (pss) {
+    report("rsa_pss_random_key", tried);
+  } else {
+    report("rsa_pkcs1_random_key", tried);
+  }
 }
 
-fn hk(which: int64, out: uint8*, outlen: int64, salt: uint8*, sl: int64, ikm: uint8*, il: int64, info: uint8*, infl: int64) -> int32 {
+fn hk(
+  which: int64,
+  out: uint8*,
+  outlen: int64,
+  salt: uint8*,
+  sl: int64,
+  ikm: uint8*,
+  il: int64,
+  info: uint8*,
+  infl: int64
+) -> int32 {
   if (which == 256) { return cr_hkdf_sha256(out, outlen, salt, sl, ikm, il, info, infl); }
   return cr_hkdf_sha384(out, outlen, salt, sl, ikm, il, info, infl);
 }
@@ -2452,16 +2717,55 @@ fn fuzz_kdf() {
     var arg_err: bool = false;
     var am: int64 = rn(12);
     var out_null: bool = false;
-    if (am == 0) { gfree(salt); salt = 0; sl = 1 + rn(50); arg_err = true; }
-    if (am == 1) { gfree(ikm); ikm = 0; il = 1 + rn(50); arg_err = true; }
-    if (am == 2) { gfree(info); info = 0; infl = 1 + rn(50); arg_err = true; }
-    if (am == 3) { sl = -1 - rn(50); arg_err = true; }
-    if (am == 4) { il = -1 - rn(50); arg_err = true; }
-    if (am == 5) { infl = -1 - rn(50); arg_err = true; }
-    if (am == 6) { gfree(salt); salt = 0; sl = 0; }
-    if (am == 7) { gfree(ikm); ikm = 0; il = 0; }
-    if (am == 8) { gfree(info); info = 0; infl = 0; }
-    if (am == 9) { out_null = true; arg_err = true; }
+    if (am == 0) {
+      gfree(salt);
+      salt = 0;
+      sl = 1 + rn(50);
+      arg_err = true;
+    }
+    if (am == 1) {
+      gfree(ikm);
+      ikm = 0;
+      il = 1 + rn(50);
+      arg_err = true;
+    }
+    if (am == 2) {
+      gfree(info);
+      info = 0;
+      infl = 1 + rn(50);
+      arg_err = true;
+    }
+    if (am == 3) {
+      sl = -1 - rn(50);
+      arg_err = true;
+    }
+    if (am == 4) {
+      il = -1 - rn(50);
+      arg_err = true;
+    }
+    if (am == 5) {
+      infl = -1 - rn(50);
+      arg_err = true;
+    }
+    if (am == 6) {
+      gfree(salt);
+      salt = 0;
+      sl = 0;
+    }
+    if (am == 7) {
+      gfree(ikm);
+      ikm = 0;
+      il = 0;
+    }
+    if (am == 8) {
+      gfree(info);
+      info = 0;
+      infl = 0;
+    }
+    if (am == 9) {
+      out_null = true;
+      arg_err = true;
+    }
     if (!in_range) { arg_err = true; }
     var cap: int64 = 0;
     if (in_range) { cap = outlen; }
@@ -2491,7 +2795,12 @@ fn fuzz_kdf() {
           rc3 = cr_hkdf_sha384_extract(&prk[0], salt, sl, ikm, il);
           rc4 = cr_hkdf_sha384_expand(&g_ref[0], outlen, &prk[0], 48, info, infl);
         }
-        chk("hkdf two step", rc3 == CR_OK && rc4 == CR_OK && same(g_o, outlen, &g_ref[0], outlen), &src[0], 8);
+        chk(
+          "hkdf two step",
+          rc3 == CR_OK && rc4 == CR_OK && same(g_o, outlen, &g_ref[0], outlen),
+          &src[0],
+          8
+        );
       }
     }
     if (r % 4 == 0) {
@@ -2500,7 +2809,11 @@ fn fuzz_kdf() {
       var el: int64 = 1 + rn(300);
       can_set(el);
       var rce: int32 = 0;
-      if (which == 256) { rce = cr_hkdf_sha256_expand(g_o, el, pq, pl, info, infl); } else { rce = cr_hkdf_sha384_expand(g_o, el, pq, pl, info, infl); }
+      if (which == 256) {
+        rce = cr_hkdf_sha256_expand(g_o, el, pq, pl, info, infl);
+      } else {
+        rce = cr_hkdf_sha384_expand(g_o, el, pq, pl, info, infl);
+      }
       var ok_args: bool = pl >= hl && infl >= 0 && !(info == 0 && infl > 0);
       if (ok_args) {
         chk("hkdf expand ok", rce == CR_OK && can_ok(el), &src[0], 8);
@@ -2508,7 +2821,11 @@ fn fuzz_kdf() {
         chk("hkdf expand refused", rce == CR_E_ARG && can_ok(el) && out_zero(el), &src[0], 8);
       }
       var rcx: int32 = 0;
-      if (which == 256) { rcx = cr_hkdf_sha256_extract(&prk[0], salt, sl, ikm, il); } else { rcx = cr_hkdf_sha384_extract(&prk[0], salt, sl, ikm, il); }
+      if (which == 256) {
+        rcx = cr_hkdf_sha256_extract(&prk[0], salt, sl, ikm, il);
+      } else {
+        rcx = cr_hkdf_sha384_extract(&prk[0], salt, sl, ikm, il);
+      }
       var ex_ok: bool = sl >= 0 && il >= 0 && !(salt == 0 && sl > 0) && !(ikm == 0 && il > 0);
       chk("hkdf extract", (rcx == CR_OK) == ex_ok && (ex_ok || rcx == CR_E_ARG), &src[0], 8);
       gfree(pq);
@@ -2535,7 +2852,11 @@ fn main() -> int32 {
   fuzz_pwhash();
   fuzz_aead();
   tc_unhex("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", &g_n256[0], 32);
-  tc_unhex("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973", &g_n384[0], 48);
+  tc_unhex(
+    "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+    &g_n384[0],
+    48
+  );
   fuzz_x25519();
   fuzz_ed25519();
   ec_make_fixtures(256);
@@ -2551,16 +2872,48 @@ fn main() -> int32 {
       var q: int32 = 0;
       while (q < VEC_CAVP_RSA_PSS_N) {
         var pr: string = VEC_CAVP_RSA_PSS[q];
-        if (tc_field(pr, 5) == "v" && tc_field(pr, 0) == "256" && tc_field(pr, 1).length == 512) { rrow = pr; q = VEC_CAVP_RSA_PSS_N; }
+        if (tc_field(pr, 5) == "v" && tc_field(pr, 0) == "256" && tc_field(pr, 1).length == 512) {
+          rrow = pr;
+          q = VEC_CAVP_RSA_PSS_N;
+        }
         q = q + 1;
       }
     }
     rsa_load(&g_rfx[ri], rrow);
     ri = ri + 1;
   }
-  tc_ok("rsa fixtures", g_rfx[0].nl == 256 && g_rfx[1].nl == 256 && g_rfx[0].sl == 256 && g_rfx[1].sl == 256);
-  tc_ok("rsa fixture pkcs1", cr_rsa_verify_pkcs1(&g_rfx[0].sig[0], g_rfx[0].sl, &g_rfx[0].msg[0], g_rfx[0].ml, g_rfx[0].hash, &g_rfx[0].n[0], g_rfx[0].nl, &g_rfx[0].e[0], g_rfx[0].el));
-  tc_ok("rsa fixture pss", cr_rsa_verify_pss(&g_rfx[1].sig[0], g_rfx[1].sl, &g_rfx[1].msg[0], g_rfx[1].ml, g_rfx[1].hash, &g_rfx[1].n[0], g_rfx[1].nl, &g_rfx[1].e[0], g_rfx[1].el));
+  tc_ok(
+    "rsa fixtures",
+    g_rfx[0].nl == 256 && g_rfx[1].nl == 256 && g_rfx[0].sl == 256 && g_rfx[1].sl == 256
+  );
+  tc_ok(
+    "rsa fixture pkcs1",
+    cr_rsa_verify_pkcs1(
+      &g_rfx[0].sig[0],
+      g_rfx[0].sl,
+      &g_rfx[0].msg[0],
+      g_rfx[0].ml,
+      g_rfx[0].hash,
+      &g_rfx[0].n[0],
+      g_rfx[0].nl,
+      &g_rfx[0].e[0],
+      g_rfx[0].el
+    )
+  );
+  tc_ok(
+    "rsa fixture pss",
+    cr_rsa_verify_pss(
+      &g_rfx[1].sig[0],
+      g_rfx[1].sl,
+      &g_rfx[1].msg[0],
+      g_rfx[1].ml,
+      g_rfx[1].hash,
+      &g_rfx[1].n[0],
+      g_rfx[1].nl,
+      &g_rfx[1].e[0],
+      g_rfx[1].el
+    )
+  );
   fuzz_rsa_real(false);
   fuzz_rsa_real(true);
   fuzz_rsa_random(false);

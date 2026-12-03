@@ -1,4 +1,4 @@
-// Ed25519 checks against the libsodium rows in vec_ed25519.mettle, with bit flips and non-canonical S rejected.
+// Ed25519 against the libsodium rows in vec_ed25519.mettle, with bit flips and non-canonical S.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_ed25519";
@@ -31,7 +31,10 @@ fn main() -> int32 {
 
     tc_rc(label + " keypair rc", cr_ed25519_seed_keypair(&pk, &sk, &seed), CR_OK);
     tc_hex_eq(label + " public key", &pk.b[0], 32, tc_field(row, 1));
-    tc_ok(label + " sk = seed || pk", cr_equal(&sk.b[0], &seed.b[0], 32) && cr_equal(&sk.b[32], &want_pk.b[0], 32));
+    tc_ok(
+      label + " sk = seed || pk",
+      cr_equal(&sk.b[0], &seed.b[0], 32) && cr_equal(&sk.b[32], &want_pk.b[0], 32)
+    );
     tc_rc(label + " sign rc", cr_ed25519_sign(&sig, &msg[0], n, &sk), CR_OK);
     tc_hex_eq(label + " signature", &sig.b[0], 64, tc_field(row, 3));
     tc_ok(label + " verify", cr_ed25519_verify(&want, &msg[0], n, &want_pk));

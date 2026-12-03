@@ -9,7 +9,11 @@ fn hex_u32(h: string) -> uint32 {
   var v: uint32 = 0;
   for i in 0..h.length {
     var c: uint32 = (uint32)h.chars[i];
-    if (c >= 97) { c = c - 87; } else { c = c - 48; }
+    if (c >= 97) {
+      c = c - 87;
+    } else {
+      c = c - 48;
+    }
     v = v * 16 + c;
   }
   return v;
@@ -32,7 +36,11 @@ fn check_raw(label: string, row: string) {
 }
 
 fn flip(h: CrPwHash*, at: int64) {
-  if (h->b[at] == 65) { h->b[at] = 66; } else { h->b[at] = 65; }
+  if (h->b[at] == 65) {
+    h->b[at] = 66;
+  } else {
+    h->b[at] = 65;
+  }
 }
 
 fn check_str(label: string, row: string) {
@@ -49,7 +57,11 @@ fn check_str(label: string, row: string) {
   var pw2: uint8[64];
   for i in 0..64 { pw2[i] = pw[i]; }
   var pn2: int64 = pn;
-  if (pn > 0) { pw2[0] = pw2[0] ^ 1; } else { pn2 = 1; }
+  if (pn > 0) {
+    pw2[0] = pw2[0] ^ 1;
+  } else {
+    pn2 = 1;
+  }
   tc_ok(label + " wrong pw", !cr_pwhash_verify(&h, &pw2[0], pn2));
   var h2: CrPwHash;
   cr_pwhash_from_text(&h2, str_from_bytes((cstring)&tb[0], tn));
@@ -122,7 +134,9 @@ fn main() -> int32 {
   var text: string = cr_pwhash_text(&h);
   var pre: string = "$argon2id$v=19$m=65536,t=2,p=1$";
   var pre_ok: bool = text.length == 31 + 22 + 1 + 43;
-  for i in 0..pre.length { if (text.chars[i] != pre.chars[i]) { pre_ok = false; } }
+  for i in 0..pre.length {
+    if (text.chars[i] != pre.chars[i]) { pre_ok = false; }
+  }
   tc_ok("string format", pre_ok);
   tc_ok("string verifies", cr_pwhash_verify(&h, pw.chars, (int64)pw.length));
   tc_ok("no rehash at interactive", !cr_pwhash_needs_rehash(&h, CR_PW_INTERACTIVE));

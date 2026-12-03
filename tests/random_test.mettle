@@ -19,11 +19,17 @@ fn main() -> int32 {
   var in_range: bool = true;
   for i in 0..2000 {
     var v: uint32 = 99;
-    if (cr_random_u32_below(10, &v) != CR_OK || v >= 10) { in_range = false; } else { seen[v] = seen[v] + 1; }
+    if (cr_random_u32_below(10, &v) != CR_OK || v >= 10) {
+      in_range = false;
+    } else {
+      seen[v] = seen[v] + 1;
+    }
   }
   tc_ok("u32_below in range", in_range);
   var all_seen: bool = true;
-  for i in 0..10 { if (seen[i] == 0) { all_seen = false; } }
+  for i in 0..10 {
+    if (seen[i] == 0) { all_seen = false; }
+  }
   tc_ok("u32_below hits every value", all_seen);
   var one: uint32 = 5;
   tc_rc("u32_below(1)", cr_random_u32_below(1, &one), CR_OK);
@@ -88,6 +94,9 @@ fn main() -> int32 {
   tc_ok("wipe zero length leaves the buffer", !cr_is_zero(&wb[0], 128) && wb[3] == 0xAA);
   tc_rc("wipe negative", cr_wipe(&wb[0], -1), CR_E_ARG);
   tc_ok("wipe negative leaves the buffer", wb[0] == 0xAA);
-  tc_ok("status name", cr_status_name(CR_E_VERIFY) == "CR_E_VERIFY" && cr_status_name(42) == "CR_E_UNKNOWN");
+  tc_ok(
+    "status name",
+    cr_status_name(CR_E_VERIFY) == "CR_E_VERIFY" && cr_status_name(42) == "CR_E_UNKNOWN"
+  );
   return tc_finish("random");
 }

@@ -1,4 +1,4 @@
-// Benchmark for Cryptex: MB/s on 16384-byte messages, microseconds per public-key call, milliseconds for Argon2id.
+// Measures MB/s on 16384-byte messages, microseconds per public-key call and ms for Argon2id.
 
 import "std/io";
 import "std/time";
@@ -119,7 +119,16 @@ fn unhex(dst: uint8*, cap: int64, s: string) -> int64 {
   return n;
 }
 
-fn load_rsa(k: RsaKey*, n: string, e: string, p: string, q: string, dp: string, dq: string, qi: string) {
+fn load_rsa(
+  k: RsaKey*,
+  n: string,
+  e: string,
+  p: string,
+  q: string,
+  dp: string,
+  dq: string,
+  qi: string
+) {
   k->nl = unhex(&k->n[0], 384, n);
   k->el = unhex(&k->e[0], 8, e);
   k->pl = unhex(&k->p[0], 192, p);
@@ -165,9 +174,29 @@ fn rsa_op(i: int32, op: int32) -> int32 {
     return cr_rsa_sign_pss(&g_rsa_sig[0], 512, &sl, &g_small[0], 64, CR_HASH_SHA256, &v);
   }
   if (op == 1) {
-    return ok_of(cr_rsa_verify_pss(&k->pss[0], k->sl, &g_small[0], 64, CR_HASH_SHA256, &k->n[0], k->nl, &k->e[0], k->el));
+    return ok_of(cr_rsa_verify_pss(
+      &k->pss[0],
+      k->sl,
+      &g_small[0],
+      64,
+      CR_HASH_SHA256,
+      &k->n[0],
+      k->nl,
+      &k->e[0],
+      k->el
+    ));
   }
-  return ok_of(cr_rsa_verify_pkcs1(&k->pkcs[0], k->sl, &g_small[0], 64, CR_HASH_SHA256, &k->n[0], k->nl, &k->e[0], k->el));
+  return ok_of(cr_rsa_verify_pkcs1(
+    &k->pkcs[0],
+    k->sl,
+    &g_small[0],
+    64,
+    CR_HASH_SHA256,
+    &k->n[0],
+    k->nl,
+    &k->e[0],
+    k->el
+  ));
 }
 
 fn gcm_of(i: int32) -> CrAesGcm* {
@@ -182,18 +211,84 @@ fn op(id: int32) -> int32 {
   if (id == 1) { return cr_sha512(&g_h512, &g_buf[0], BIG); }
   if (id == 2) { return cr_blake2b(&g_b2[0], 64, &g_buf[0], BIG, 0, 0); }
   if (id == 3) { return cr_hmac_sha256(&g_hm, &g_key.b[0], 32, &g_buf[0], BIG); }
-  if (id == 4) { return cr_chacha20poly1305_encrypt(&g_ct[0], 16400, &g_ct_len, &g_buf[0], BIG, 0, 0, &g_n12, &g_key); }
-  if (id == 5) { return cr_aead_encrypt(&g_ct[0], 16400, &g_ct_len, &g_buf[0], BIG, 0, 0, &g_n24, &g_key); }
-  if (id >= 6 && id <= 9) { return cr_aes_gcm_encrypt(gcm_of(id - 6), &g_ct[0], 16400, &g_ct_len, &g_buf[0], BIG, 0, 0, &g_n12); }
+  if (id == 4) {
+    return cr_chacha20poly1305_encrypt(
+      &g_ct[0],
+      16400,
+      &g_ct_len,
+      &g_buf[0],
+      BIG,
+      0,
+      0,
+      &g_n12,
+      &g_key
+    );
+  }
+  if (id == 5) {
+    return cr_aead_encrypt(&g_ct[0], 16400, &g_ct_len, &g_buf[0], BIG, 0, 0, &g_n24, &g_key);
+  }
+  if (id >= 6 && id <= 9) {
+    return cr_aes_gcm_encrypt(
+      gcm_of(id - 6),
+      &g_ct[0],
+      16400,
+      &g_ct_len,
+      &g_buf[0],
+      BIG,
+      0,
+      0,
+      &g_n12
+    );
+  }
   if (id == 10) { return cr_x25519_shared(&g_x_out, &g_xa_sk, &g_xb_pk); }
   if (id == 11) { return cr_ed25519_sign(&g_ed_sig, &g_small[0], 64, &g_ed_sk); }
   if (id == 12) { return ok_of(cr_ed25519_verify(&g_ed_sig, &g_small[0], 64, &g_ed_pk)); }
   if (id == 13) { return cr_p256_ecdh(&g_p256_sh, &g_p256_sk, &g_p256_pk2[0], 65); }
-  if (id == 14) { return cr_p256_ecdsa_sign(&g_p256_sig[0], 72, &g_p256_sl, &g_small[0], 64, CR_HASH_SHA256, &g_p256_sk); }
-  if (id == 15) { return ok_of(cr_p256_ecdsa_verify(&g_p256_sig[0], g_p256_sl, &g_small[0], 64, CR_HASH_SHA256, &g_p256_pk[0], 65)); }
+  if (id == 14) {
+    return cr_p256_ecdsa_sign(
+      &g_p256_sig[0],
+      72,
+      &g_p256_sl,
+      &g_small[0],
+      64,
+      CR_HASH_SHA256,
+      &g_p256_sk
+    );
+  }
+  if (id == 15) {
+    return ok_of(cr_p256_ecdsa_verify(
+      &g_p256_sig[0],
+      g_p256_sl,
+      &g_small[0],
+      64,
+      CR_HASH_SHA256,
+      &g_p256_pk[0],
+      65
+    ));
+  }
   if (id == 16) { return cr_p384_ecdh(&g_p384_sh[0], 48, &g_p384_sk, &g_p384_pk2[0], 97); }
-  if (id == 17) { return cr_p384_ecdsa_sign(&g_p384_sig[0], 104, &g_p384_sl, &g_small[0], 64, CR_HASH_SHA384, &g_p384_sk); }
-  if (id == 18) { return ok_of(cr_p384_ecdsa_verify(&g_p384_sig[0], g_p384_sl, &g_small[0], 64, CR_HASH_SHA384, &g_p384_pk[0], 97)); }
+  if (id == 17) {
+    return cr_p384_ecdsa_sign(
+      &g_p384_sig[0],
+      104,
+      &g_p384_sl,
+      &g_small[0],
+      64,
+      CR_HASH_SHA384,
+      &g_p384_sk
+    );
+  }
+  if (id == 18) {
+    return ok_of(cr_p384_ecdsa_verify(
+      &g_p384_sig[0],
+      g_p384_sl,
+      &g_small[0],
+      64,
+      CR_HASH_SHA384,
+      &g_p384_pk[0],
+      97
+    ));
+  }
   if (id >= 19 && id <= 24) { return rsa_op((id - 19) / 3, (id - 19) % 3); }
   if (id == 25) { return cr_pwhash_str(&g_pwh, g_pw.chars, (int64)g_pw.length, CR_PW_INTERACTIVE); }
   return CR_E_ARG;
@@ -251,8 +346,12 @@ fn setup() -> bool {
     rsa_view(k, &v);
     var l1: int64 = 0;
     var l2: int64 = 0;
-    if (cr_rsa_sign_pss(&k->pss[0], 384, &l1, &g_small[0], 64, CR_HASH_SHA256, &v) != CR_OK) { return false; }
-    if (cr_rsa_sign_pkcs1(&k->pkcs[0], 384, &l2, &g_small[0], 64, CR_HASH_SHA256, &v) != CR_OK) { return false; }
+    if (cr_rsa_sign_pss(&k->pss[0], 384, &l1, &g_small[0], 64, CR_HASH_SHA256, &v) != CR_OK) {
+      return false;
+    }
+    if (cr_rsa_sign_pkcs1(&k->pkcs[0], 384, &l2, &g_small[0], 64, CR_HASH_SHA256, &v) != CR_OK) {
+      return false;
+    }
     if (l1 != k->nl || l2 != k->nl) { return false; }
     k->sl = l1;
     i = i + 1;

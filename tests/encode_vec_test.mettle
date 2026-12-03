@@ -23,7 +23,11 @@ fn main() -> int32 {
     var enc: uint8[600];
     var en: int64 = 0;
     var rc: int32 = cr_base64url_encode(&enc[0], 600, &en, &raw[0], rn);
-    if (rc != CR_OK || en != tn || !cr_equal(&enc[0], &text[0], tn) || enc[tn] != 0 || cr_base64url_encoded_cap(rn) != tn + 1) {
+    if (rc != CR_OK || en != tn || !cr_equal(
+      &enc[0],
+      &text[0],
+      tn
+    ) || enc[tn] != 0 || cr_base64url_encoded_cap(rn) != tn + 1) {
       all_ok = false;
       println("FAIL base64url encode row {r}");
     }
@@ -37,7 +41,11 @@ fn main() -> int32 {
     var hx: uint8[900];
     var hn: int64 = 0;
     rc = cr_hex_encode(&hx[0], 900, &hn, &raw[0], rn);
-    if (rc != CR_OK || hn != (int64)hexs.length || !cr_equal(&hx[0], hexs.chars, hn) || hx[hn] != 0) {
+    if (rc != CR_OK || hn != (int64)hexs.length || !cr_equal(
+      &hx[0],
+      hexs.chars,
+      hn
+    ) || hx[hn] != 0) {
       all_ok = false;
       println("FAIL hex encode row {r}");
     }

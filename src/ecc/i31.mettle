@@ -1,66 +1,62 @@
 // Constant time big integers on 31-bit words for secret values; moduli are public.
 // Ported from BearSSL (src/int/i31_*.c), Copyright (c) 2016 Thomas Pornin,
 // MIT license; see NOTICE.
-// Word 0 holds the encoded bit length ((N / 31) << 5) + (N % 31) for N bits, so the word count is (encoded + 31) >> 5.
-// Words 1 and up hold 31 bits each (top bit 0), least significant first. Lengths are public; no branch, index or loop bound depends on the words.
+// Word 0 holds the encoded bit length ((N / 31) << 5) + (N % 31) of an N-bit value.
+// The word count is then (encoded + 31) >> 5.
+// Words 1 and up hold 31 bits each (top bit 0), least significant first.
+// Lengths are public; no branch, index or loop bound depends on the words.
 // Truth values are exactly 1 or 0.
 
 import "cryptex/core/util";
 
 const CRX_I31_MASK: uint32 = 0x7FFFFFFF;
 
-/// internal: not(ctl) for a truth value: 1 - ctl.
 @inline export fn crx_ct_not(ctl: uint32) -> uint32 {
   return ctl ^ 1;
 }
 
-/// internal: y when ctl is 0, x when ctl is 1; ctl is a truth value.
+/// x when ctl is 1, y when ctl is 0.
 @inline export fn crx_ct_mux(ctl: uint32, x: uint32, y: uint32) -> uint32 {
   return y ^ (((uint32)0 - ctl) & (x ^ y));
 }
 
-/// internal: 1 if x == y, else 0.
 @inline export fn crx_ct_eq(x: uint32, y: uint32) -> uint32 {
   var q: uint32 = x ^ y;
   return crx_ct_not((q | ((uint32)0 - q)) >> 31);
 }
 
-/// internal: 1 if x != y, else 0.
 @inline export fn crx_ct_neq(x: uint32, y: uint32) -> uint32 {
   var q: uint32 = x ^ y;
   return (q | ((uint32)0 - q)) >> 31;
 }
 
-/// internal: 1 if x > y (unsigned), else 0.
 @inline export fn crx_ct_gt(x: uint32, y: uint32) -> uint32 {
-  // If both are below 2^31 the top bit of y - x is set exactly when x > y; if only one is >= 2^31 the answer is the top bit of x;
-  // if both are, subtracting 2^31 from both leaves y - x unchanged.
+  // If both are below 2^31, the top bit of y - x is set exactly when x > y.
+  // If only one is at least 2^31, the answer is the top bit of x.
+  // If both are, subtracting 2^31 from both leaves y - x unchanged.
   var z: uint32 = y - x;
   return (z ^ ((x ^ y) & (x ^ z))) >> 31;
 }
 
-/// internal: 1 if x >= y (unsigned), else 0.
 @inline export fn crx_ct_ge(x: uint32, y: uint32) -> uint32 {
   return crx_ct_not(crx_ct_gt(y, x));
 }
 
-/// internal: 1 if x < y (unsigned), else 0.
 @inline export fn crx_ct_lt(x: uint32, y: uint32) -> uint32 {
   return crx_ct_gt(y, x);
 }
 
-/// internal: -1, 0 or 1 as x is lower than, equal to, or greater than y.
+/// -1, 0 or 1 as x is below, equal to or above y.
 @inline export fn crx_ct_cmp(x: uint32, y: uint32) -> int32 {
   return (int32)crx_ct_gt(x, y) | ((int32)0 - (int32)crx_ct_gt(y, x));
 }
 
-/// internal: 1 if x == 0, else 0; the operand is signed.
 @inline export fn crx_ct_eq0(x: int32) -> uint32 {
   var q: uint32 = (uint32)x;
   return (~(q | ((uint32)0 - q))) >> 31;
 }
 
-/// internal: the bit length of x, 0 to 32.
+/// Returns 0 to 32.
 export fn crx_ct_bit_length32(v: uint32) -> uint32 {
   var x: uint32 = v;
   var k: uint32 = crx_ct_neq(x, 0);
@@ -80,7 +76,7 @@ export fn crx_ct_bit_length32(v: uint32) -> uint32 {
   return k;
 }
 
-/// internal: copies n words from src to dst if ctl is 1; they may be the same array but must not partly overlap.
+/// Copies when ctl is 1; dst and src may be equal but must not partly overlap.
 export fn crx_ct_ccopy(ctl: uint32, dst: uint32*, src: uint32*, n: int64) {
   var i: int64 = 0;
   while (i < n) {
@@ -89,7 +85,7 @@ export fn crx_ct_ccopy(ctl: uint32, dst: uint32*, src: uint32*, n: int64) {
   }
 }
 
-/// internal: divides hi:lo by d in constant time; returns the quotient (hi <= d so it fits 32 bits) and writes the remainder to r.
+/// Returns hi:lo / d and writes the remainder to r; hi <= d so the quotient fits 32 bits.
 export fn crx_divrem(hi_in: uint32, lo_in: uint32, d: uint32, r: uint32*) -> uint32 {
   var hi: uint32 = hi_in;
   var lo: uint32 = lo_in;
@@ -114,20 +110,20 @@ export fn crx_divrem(hi_in: uint32, lo_in: uint32, d: uint32, r: uint32*) -> uin
   return q;
 }
 
-/// internal: the quotient of the 64-bit value hi:lo by d (hi <= d).
+/// hi:lo / d with hi <= d.
 export fn crx_div(hi: uint32, lo: uint32, d: uint32) -> uint32 {
   var r: uint32 = 0;
   return crx_divrem(hi, lo, d, &r);
 }
 
-/// internal: the remainder of the 64-bit value hi:lo by d (hi <= d).
+/// hi:lo mod d with hi <= d.
 export fn crx_rem(hi: uint32, lo: uint32, d: uint32) -> uint32 {
   var r: uint32 = 0;
   crx_divrem(hi, lo, d, &r);
   return r;
 }
 
-/// internal: sets x to zero with the given encoded bit length.
+/// Sets x to zero with encoded bit length bit_len.
 export fn crx_i31_zero(x: uint32*, bit_len: uint32) {
   x[0] = bit_len;
   var n: uint32 = (bit_len + 31) >> 5;
@@ -138,7 +134,7 @@ export fn crx_i31_zero(x: uint32*, bit_len: uint32) {
   }
 }
 
-/// internal: the bit length of the xlen words at x (no header word) as a plain number of bits, in constant time.
+/// Plain bit length of the xlen words at x, which have no header word.
 export fn crx_i31_bit_length(x: uint32*, xlen_in: uint32) -> uint32 {
   var tw: uint32 = 0;
   var twk: uint32 = 0;
@@ -153,7 +149,7 @@ export fn crx_i31_bit_length(x: uint32*, xlen_in: uint32) -> uint32 {
   return (twk << 5) + crx_ct_bit_length32(tw);
 }
 
-/// internal: decodes len big-endian bytes into x, which needs room for the header and (len * 8 + 30) / 31 words.
+/// x needs room for the header and (len * 8 + 30) / 31 words.
 export fn crx_i31_decode(x: uint32*, src: uint8*, len: int64) {
   var u: int64 = len;
   var v: int32 = 1;
@@ -178,10 +174,13 @@ export fn crx_i31_decode(x: uint32*, src: uint8*, len: int64) {
   x[0] = crx_i31_bit_length(&x[1], (uint32)(v - 1));
 }
 
-/// internal: decodes len big-endian bytes into x (the size of m); returns 1 if the value is below m, else 0 and x is zeroed. Time depends on len and the size of m only.
+/// Decodes into x, sized as m; returns 1 if the value is below m, else 0 with x zeroed.
+/// The time depends only on len and the size of m.
 export fn crx_i31_decode_mod(x: uint32*, src: uint8*, len: int64, m: uint32*) -> uint32 {
-  // Pass one finds whether the value fits (r is 0 equal, 1 greater, 0xFFFFFFFF lower; a newer byte comparison replaces r unless it is 0);
-  // pass two writes (r is 0xFFFFFFFF or 0). Virtual zero bytes cover the whole modulus plus 4 more so no partial word remains.
+  // Pass one sets r to 0 if the value equals m, 1 if greater, 0xFFFFFFFF if lower.
+  // A newer byte comparison replaces r unless it is 0.
+  // Pass two writes x, with r 0xFFFFFFFF or 0.
+  // Virtual zero bytes cover the whole modulus plus 4 more, so no partial word remains.
   var mlen: uint32 = (m[0] + 31) >> 5;
   var tlen: int64 = (int64)(mlen << 2);
   if (tlen < len) {
@@ -231,7 +230,7 @@ export fn crx_i31_decode_mod(x: uint32*, src: uint8*, len: int64, m: uint32*) ->
   return r & 1;
 }
 
-/// internal: decodes len big-endian bytes into x and reduces the value modulo m; x takes the size of m.
+/// Decodes and reduces modulo m; x takes the size of m.
 export fn crx_i31_decode_reduce(x: uint32*, src: uint8*, len: int64, m: uint32*) {
   var m_ebitlen: uint32 = m[0];
   if (m_ebitlen == 0) {
@@ -277,7 +276,7 @@ export fn crx_i31_decode_reduce(x: uint32*, src: uint8*, len: int64, m: uint32*)
   }
 }
 
-/// internal: encodes x as len big-endian bytes (high bytes dropped if x is longer, zero-padded if shorter).
+/// Big-endian; drops high bytes if x is longer than len and zero-pads if shorter.
 export fn crx_i31_encode(dst: uint8*, len: int64, x: uint32*) {
   var xlen: uint32 = (x[0] + 31) >> 5;
   if (xlen == 0) {
@@ -327,7 +326,7 @@ export fn crx_i31_encode(dst: uint8*, len: int64, x: uint32*) {
   }
 }
 
-/// internal: a = a + b if ctl is 1 (else unchanged); returns the carry out of the top word; same encoded bit length.
+/// a = a + b if ctl is 1; returns the carry. a and b have the same encoded bit length.
 export fn crx_i31_add(a: uint32*, b: uint32*, ctl: uint32) -> uint32 {
   var cc: uint32 = 0;
   var m: uint32 = (a[0] + 63) >> 5;
@@ -343,7 +342,7 @@ export fn crx_i31_add(a: uint32*, b: uint32*, ctl: uint32) -> uint32 {
   return cc;
 }
 
-/// internal: a = a - b if ctl is 1 (else unchanged); returns the borrow out of the top word; same encoded bit length.
+/// a = a - b if ctl is 1; returns the borrow. a and b have the same encoded bit length.
 export fn crx_i31_sub(a: uint32*, b: uint32*, ctl: uint32) -> uint32 {
   var cc: uint32 = 0;
   var m: uint32 = (a[0] + 63) >> 5;
@@ -359,7 +358,6 @@ export fn crx_i31_sub(a: uint32*, b: uint32*, ctl: uint32) -> uint32 {
   return cc;
 }
 
-/// internal: 1 if x is zero, else 0.
 export fn crx_i31_iszero(x: uint32*) -> uint32 {
   var z: uint32 = 0;
   var u: uint32 = (x[0] + 31) >> 5;
@@ -370,7 +368,7 @@ export fn crx_i31_iszero(x: uint32*) -> uint32 {
   return (~(z | ((uint32)0 - z))) >> 31;
 }
 
-/// internal: -1/x mod 2^31 for an odd x; 0 for an even x.
+/// -1/x mod 2^31 for an odd x; 0 for an even x.
 export fn crx_i31_ninv31(x: uint32) -> uint32 {
   var y: uint32 = 2 - x;
   y = y * (2 - y * x);
@@ -380,7 +378,7 @@ export fn crx_i31_ninv31(x: uint32) -> uint32 {
   return crx_ct_mux(x & 1, (uint32)0 - y, 0) & CRX_I31_MASK;
 }
 
-/// internal: x = x >> count for count < 31; count need not be secret.
+/// x = x >> count for count < 31; count need not be secret.
 export fn crx_i31_rshift(x: uint32*, count: int32) {
   var len: uint32 = (x[0] + 31) >> 5;
   if (len == 0) {
@@ -397,7 +395,7 @@ export fn crx_i31_rshift(x: uint32*, count: int32) {
   x[len] = r;
 }
 
-/// internal: x = (x * 2^31 + z) mod m for a 31-bit z and a modulus of at least one bit; x < m on input.
+/// x = (x * 2^31 + z) mod m for a 31-bit z and an m of at least one bit; x < m on input.
 export fn crx_i31_muladd_small(x: uint32*, z: uint32, m: uint32*) {
   var m_bitlen: uint32 = m[0];
   // The test is on the modulus bit length, which is accepted to leak.
@@ -413,8 +411,9 @@ export fn crx_i31_muladd_small(x: uint32*, z: uint32, m: uint32*) {
   var mlen: uint32 = (m_bitlen + 31) >> 5;
   var mblr: uint32 = m_bitlen & 31;
 
-  // The quotient (x * 2^31 + z) / m is estimated by a 64/32 division of the high words. With w = 2^31, a = (w * a0 + a1) * w^N + a2,
-  // b = b0 * w^N + b2, w/2 <= b0 < w and a < w * b: if a0 * w + a1 = b0 * u + v (0 <= v < b0) then 0 <= u <= w and u - 2 <= q <= u.
+  // The quotient (x * 2^31 + z) / m is estimated by a 64/32 division of the high words.
+  // With w = 2^31, a = (w * a0 + a1) * w^N + a2, b = b0 * w^N + b2, w/2 <= b0 < w and a < w * b:
+  // if a0 * w + a1 = b0 * u + v (0 <= v < b0) then 0 <= u <= w and u - 2 <= q <= u.
   var hi: uint32 = x[mlen];
   var a0: uint32 = 0;
   var a1: uint32 = 0;
@@ -442,12 +441,16 @@ export fn crx_i31_muladd_small(x: uint32*, z: uint32, m: uint32*) {
     b0 = ((m[mlen] << (31 - mblr)) | (m[mlen - 1] >> mblr)) & CRX_I31_MASK;
   }
 
-  // Estimate q from the division quotient g: q = 0x7FFFFFFF if a0 == b0, else 0 if g == 0, else g - 1.
+  // q = 0x7FFFFFFF if a0 == b0, else 0 if g == 0, else g - 1, from the division quotient g.
   // The true quotient is q - 1, q or q + 1.
   var g: uint32 = crx_div(a0 >> 1, a1 | (a0 << 31), b0);
-  var q: uint32 = crx_ct_mux(crx_ct_eq(a0, b0), CRX_I31_MASK, crx_ct_mux(crx_ct_eq(g, 0), 0, g - 1));
+  var q: uint32 = crx_ct_mux(
+    crx_ct_eq(a0, b0),
+    CRX_I31_MASK,
+    crx_ct_mux(crx_ct_eq(g, 0), 0, g - 1)
+  );
 
-  // Subtract q * m from x (with the extra high word hi); q may be off by one, so m may need adding or subtracting after.
+  // Subtract q * m from x and its extra high word hi; q may be off by one, so a fix follows.
   // tb ends as 1 if the result is not lower than the modulus (not counting hi or the carry).
   var cc: uint32 = 0;
   var tb: uint32 = 1;
@@ -466,14 +469,15 @@ export fn crx_i31_muladd_small(x: uint32*, z: uint32, m: uint32*) {
     u = u + 1;
   }
 
-  // If q was underestimated (cc < hi, or cc == hi and tb is 1) subtract m once; if overestimated (cc > hi, a negative result) add m once.
+  // If q was too small (cc < hi, or cc == hi and tb is 1), subtract m once.
+  // If q was too large (cc > hi, a negative result), add m once.
   var over: uint32 = crx_ct_gt(cc, hi);
   var under: uint32 = (~over) & (tb | crx_ct_lt(cc, hi));
   crx_i31_add(x, m, over);
   crx_i31_sub(x, m, under);
 }
 
-/// internal: x = a mod m for any a; x takes the size of m.
+/// x = a mod m for any a; x takes the size of m.
 export fn crx_i31_reduce(x: uint32*, a: uint32*, m: uint32*) {
   var m_bitlen: uint32 = m[0];
   var mlen: uint32 = (m_bitlen + 31) >> 5;
@@ -510,7 +514,7 @@ export fn crx_i31_reduce(x: uint32*, a: uint32*, m: uint32*) {
   }
 }
 
-/// internal: d = d + a * b; d has the size of the sum of the sizes of a and b (d[0] is set to the encoded bit length of a * b).
+/// d = d + a * b; d has the size of a plus that of b, and d[0] gets the encoded length of a * b.
 export fn crx_i31_mulacc(d: uint32*, a: uint32*, b: uint32*) {
   var alen: uint32 = (a[0] + 31) >> 5;
   var blen: uint32 = (b[0] + 31) >> 5;
@@ -535,22 +539,25 @@ export fn crx_i31_mulacc(d: uint32*, a: uint32*, b: uint32*) {
   }
 }
 
-/// internal: d = x * y / 2^(31 * words of m) mod m (Montgomery product); x, y < m, m odd, m0i = crx_i31_ninv31(m[1]); d must not alias x, y or m.
+/// Montgomery product d = x * y / 2^(31 * words of m) mod m, with x, y < m and m odd.
+/// m0i = crx_i31_ninv31(m[1]); d must not alias x, y or m.
 export fn crx_i31_montymul(d: uint32*, x: uint32*, y: uint32*, m: uint32*, m0i: uint32) {
-  // Each outer iteration computes d = (d + xu * y + f * m) / 2^31 with xu, f <= 2^31 - 1. If d <= 2 * m - 1 on input then
-  // 2 * m - 1 + 2 * (2^31 - 1) * m <= 2^32 * m - 1, so the new d is below 2 * m; d has 31-bit words plus an extra word dh, 0 or 1.
+  // Each outer iteration computes d = (d + xu * y + f * m) / 2^31 with xu, f <= 2^31 - 1.
+  // Since 2 * m - 1 + 2 * (2^31 - 1) * m <= 2^32 * m - 1, a d below 2 * m stays below 2 * m.
+  // d has 31-bit words plus an extra word dh, 0 or 1.
   var len: uint32 = (m[0] + 31) >> 5;
   crx_i31_zero(d, m[0]);
   var dh: uint32 = 0;
   var u: uint32 = 0;
   while (u < len) {
-    // the carry of each step fits 32 bits: (2^31 - 1) + 2 * (2^31 - 1)^2 + (2^32 - 1) = 2^63 - 2^31
+    // Each step's carry fits 32 bits: (2^31 - 1) + 2 * (2^31 - 1)^2 + (2^32 - 1) = 2^63 - 2^31.
     var xu: uint32 = x[u + 1];
     var f: uint32 = ((d[1] + ((xu * y[1]) & CRX_I31_MASK)) * m0i) & CRX_I31_MASK;
     var r: uint64 = 0;
     var v: uint32 = 0;
     while (v < len) {
-      var z: uint64 = (uint64)d[v + 1] + (uint64)xu * (uint64)y[v + 1] + (uint64)f * (uint64)m[v + 1] + r;
+      var z: uint64 = (uint64)d[v + 1] + (uint64)xu * (uint64)y[v + 1] +
+        (uint64)f * (uint64)m[v + 1] + r;
       r = z >> 31;
       d[v] = (uint32)z & CRX_I31_MASK;
       v = v + 1;
@@ -567,7 +574,7 @@ export fn crx_i31_montymul(d: uint32*, x: uint32*, y: uint32*, m: uint32*, m0i: 
   crx_i31_sub(d, m, crx_ct_neq(dh, 0) | crx_ct_not(crx_i31_sub(d, m, 0)));
 }
 
-/// internal: converts x (< m) to Montgomery form: x * R mod m with R = 2^(31 * words of m).
+/// x = x * R mod m with R = 2^(31 * words of m); x < m.
 export fn crx_i31_to_monty(x: uint32*, m: uint32*) {
   var k: uint32 = (m[0] + 31) >> 5;
   while (k > 0) {
@@ -576,7 +583,6 @@ export fn crx_i31_to_monty(x: uint32*, m: uint32*) {
   }
 }
 
-/// internal: converts x from Montgomery form back to a plain value.
 export fn crx_i31_from_monty(x: uint32*, m: uint32*, m0i: uint32) {
   var len: uint32 = (m[0] + 31) >> 5;
   var u: uint32 = 0;
@@ -595,15 +601,24 @@ export fn crx_i31_from_monty(x: uint32*, m: uint32*, m0i: uint32) {
     x[len] = (uint32)cc;
     u = u + 1;
   }
-  // an extra subtraction is needed only if x >= m: the first call computes the carry, the second subtracts only if it is 0
+  // Subtract m only if x >= m: the first call gets the borrow, the second subtracts if it is 0.
   crx_i31_sub(x, m, crx_ct_not(crx_i31_sub(x, m, 0)));
 }
 
-/// internal: x = x ^ e mod m, e given as elen big-endian secret bytes; m odd, m0i = crx_i31_ninv31(m[1]); t1 and t2 are temporaries of the size of m (header included, even word count); x < m.
-export fn crx_i31_modpow(x: uint32*, e: uint8*, elen: int64, m: uint32*, m0i: uint32, t1: uint32*, t2: uint32*) {
+/// x = x ^ e mod m for x < m and odd m; e is elen big-endian secret bytes.
+/// m0i = crx_i31_ninv31(m[1]); t1 and t2 are scratch the size of m with header, even words.
+export fn crx_i31_modpow(
+  x: uint32*,
+  e: uint8*,
+  elen: int64,
+  m: uint32*,
+  m0i: uint32,
+  t1: uint32*,
+  t2: uint32*
+) {
   var mlen: int64 = (int64)((m[0] + 63) >> 5);
-  // t1 is in Montgomery form (x, x^2, x^4, ...); the result accumulates in x in plain form and t2 receives each product,
-  // so no conversion out of Montgomery form is needed.
+  // t1 holds x, x^2, x^4, ... in Montgomery form and t2 receives each product.
+  // The result accumulates in x in plain form, so no conversion back is needed.
   var i: int64 = 0;
   while (i < mlen) {
     t1[i] = x[i];
@@ -628,15 +643,26 @@ export fn crx_i31_modpow(x: uint32*, e: uint8*, elen: int64, m: uint32*, m0i: ui
   }
 }
 
-/// internal: x = x ^ e mod m like crx_i31_modpow with a window of up to 5 bits looked up in constant time; tmp has twlen words, at least twice the even-rounded word count of m with header (more allows a larger window); returns 0 if twlen is too small (x untouched), else 1.
-export fn crx_i31_modpow_opt(x: uint32*, e_in: uint8*, elen_in: int64, m: uint32*, m0i: uint32, tmp: uint32*, twlen: int64) -> uint32 {
+/// crx_i31_modpow with a window of up to 5 bits, looked up in constant time.
+/// tmp has twlen words, at least twice the even-rounded word count of m with header.
+/// A larger tmp allows a larger window.
+/// Returns 0 with x untouched if twlen is too small, else 1.
+export fn crx_i31_modpow_opt(
+  x: uint32*,
+  e_in: uint8*,
+  elen_in: int64,
+  m: uint32*,
+  m0i: uint32,
+  tmp: uint32*,
+  twlen: int64
+) -> uint32 {
   // mlenw is the exact word count of m with header, mwlen is rounded up to even.
   var mlenw: int64 = (int64)((m[0] + 63) >> 5);
   var mwlen: int64 = mlenw + (mlenw & 1);
   var t1: uint32* = &tmp[0];
   var t2: uint32* = &tmp[mwlen];
 
-  // Window size is 5 bits at most; a 1-bit window needs two temporaries, a window of k bits 2^k + 1.
+  // The window is at most 5 bits; a 1-bit window needs two temporaries, a k-bit one 2^k + 1.
   if (twlen < (mwlen << 1)) {
     return 0;
   }
@@ -677,7 +703,7 @@ export fn crx_i31_modpow_opt(x: uint32*, e_in: uint8*, elen_in: int64, m: uint32
     }
   }
 
-  // x = 1 in Montgomery form: set the high word to 1, then one word-sized shift
+  // x = 1 in Montgomery form: set the high word to 1, then shift by one word modulo m.
   crx_i31_zero(x, m[0]);
   x[(m[0] + 31) >> 5] = 1;
   crx_i31_muladd_small(x, 0, m);
@@ -713,7 +739,8 @@ export fn crx_i31_modpow_opt(x: uint32*, e_in: uint8*, elen_in: int64, m: uint32
       c = c + 1;
     }
 
-    // Set t2 to the value for these bits (assumed nonzero); with a 1-bit window t2 is already set, otherwise the lookup runs over every entry.
+    // Set t2 to the value for these bits, assumed nonzero.
+    // A 1-bit window has t2 set already; otherwise the lookup reads every entry.
     if (win_len > 1) {
       crx_i31_zero(t2, m[0]);
       base = mwlen;
@@ -739,7 +766,8 @@ export fn crx_i31_modpow_opt(x: uint32*, e_in: uint8*, elen_in: int64, m: uint32
   return 1;
 }
 
-// The integers below have no header word: 31-bit words in 32-bit slots, least significant first, length in words given explicitly.
+// The integers below have no header word; their length in words is passed explicitly.
+// Each holds 31-bit words in 32-bit slots, least significant first.
 // A value may be negative (two's complement) and the top word may use a 32nd bit.
 
 // a = -a if ctl is 1, else unchanged; len words of 31 bits.
@@ -756,10 +784,11 @@ fn crx_i31_cond_negate(a: uint32*, len: uint32, ctl: uint32) {
   }
 }
 
-// Finishes a modular reduction. If neg is 1 then -m <= a < 0; if neg is 0
-// then 0 <= a < 2 * m (and then the top word of a may use 32 bits). m is odd.
+// Finishes a modular reduction of a: -m <= a < 0 if neg is 1, 0 <= a < 2 * m if neg is 0.
+// In the second case the top word of a may use 32 bits. m is odd.
 fn crx_i31_finish_mod(a: uint32*, len: uint32, m: uint32*, neg: uint32) {
-  // Compare a (as nonnegative) with m; if the last word uses the extra bit, subtracting m gives a value below 2^31 since a < 2 * m.
+  // Compare a (as nonnegative) with m.
+  // If the last word uses the extra bit, a - m is below 2^31 since a < 2 * m.
   var cc: uint32 = 0;
   var k: uint32 = 0;
   while (k < len) {
@@ -768,7 +797,7 @@ fn crx_i31_finish_mod(a: uint32*, len: uint32, m: uint32*, neg: uint32) {
     cc = (aw - mw - cc) >> 31;
     k = k + 1;
   }
-  // neg = 1: add m whatever cc is; neg = 0 and cc = 0: subtract m; neg = 0 and cc = 1: nothing.
+  // Add m if neg = 1; subtract m if neg = 0 and cc = 0; do nothing if neg = 0 and cc = 1.
   var xm: uint32 = ((uint32)0 - neg) >> 1;
   var ym: uint32 = (uint32)0 - (neg | (1 - cc));
   cc = neg;
@@ -783,15 +812,25 @@ fn crx_i31_finish_mod(a: uint32*, len: uint32, m: uint32*, neg: uint32) {
   }
 }
 
-// a = (a * pa + b * pb) / 2^31 and b = (a * qa + b * qb) / 2^31, exact divisions, negating a negative result.
-// Returns bit 0 if a was negated and bit 1 if b was. The factors are at most 2^31 in absolute value; a and b are nonnegative with no 32nd bit in the top word.
-fn crx_i31_co_reduce(a: uint32*, b: uint32*, len: uint32, pa: int64, pb: int64, qa: int64, qb: int64) -> uint32 {
+// a = (a * pa + b * pb) / 2^31 and b = (a * qa + b * qb) / 2^31, exact, negating a negative result.
+// Returns bit 0 set if a was negated and bit 1 set if b was.
+// |pa|, |pb|, |qa|, |qb| <= 2^31; a and b are nonnegative with no 32nd bit in the top word.
+fn crx_i31_co_reduce(
+  a: uint32*,
+  b: uint32*,
+  len: uint32,
+  pa: int64,
+  pb: int64,
+  qa: int64,
+  qb: int64
+) -> uint32 {
   var k: uint32 = 0;
   var cca: int64 = 0;
   var ccb: int64 = 0;
   var m32: uint64 = (uint64)1 << 32;
   while (k < len) {
-    // |pa|, |pb| <= 2^31, 0 <= wa, wb <= 2^31 - 1 and |cca| <= 2^32 - 1 give |za| <= 2^63 - 1, and the new carries satisfy |cca|, |ccb| <= 2^32 - 1.
+    // |pa|, |pb| <= 2^31, 0 <= wa, wb <= 2^31 - 1 and |cca| <= 2^32 - 1 give |za| <= 2^63 - 1.
+    // These bounds keep the new |cca| and |ccb| at most 2^32 - 1.
     var wa: uint32 = a[k];
     var wb: uint32 = b[k];
     var za: uint64 = (uint64)wa * (uint64)pa + (uint64)wb * (uint64)pb + (uint64)cca;
@@ -819,9 +858,19 @@ fn crx_i31_co_reduce(a: uint32*, b: uint32*, len: uint32, pa: int64, pb: int64, 
   return nega | (negb << 1);
 }
 
-// a = (a * pa + b * pb) / 2^31 mod m and b = (a * qa + b * qb) / 2^31 mod m; m0i = -1/m[0] mod 2^31.
-// Same limits on the factors and sources as crx_i31_co_reduce.
-fn crx_i31_co_reduce_mod(a: uint32*, b: uint32*, len: uint32, pa: int64, pb: int64, qa: int64, qb: int64, m: uint32*, m0i: uint32) {
+// a = (a * pa + b * pb) / 2^31 mod m and b = (a * qa + b * qb) / 2^31 mod m.
+// m0i = -1/m[0] mod 2^31; the factor and source limits are those of crx_i31_co_reduce.
+fn crx_i31_co_reduce_mod(
+  a: uint32*,
+  b: uint32*,
+  len: uint32,
+  pa: int64,
+  pb: int64,
+  qa: int64,
+  qb: int64,
+  m: uint32*,
+  m0i: uint32
+) {
   var cca: int64 = 0;
   var ccb: int64 = 0;
   var fa: uint32 = ((a[0] * (uint32)pa + b[0] * (uint32)pb) * m0i) & CRX_I31_MASK;
@@ -832,8 +881,10 @@ fn crx_i31_co_reduce_mod(a: uint32*, b: uint32*, len: uint32, pa: int64, pb: int
     // The carries cca and ccb always fit 33 bits in absolute value.
     var wa: uint32 = a[k];
     var wb: uint32 = b[k];
-    var za: uint64 = (uint64)wa * (uint64)pa + (uint64)wb * (uint64)pb + (uint64)m[k] * (uint64)fa + (uint64)cca;
-    var zb: uint64 = (uint64)wa * (uint64)qa + (uint64)wb * (uint64)qb + (uint64)m[k] * (uint64)fb + (uint64)ccb;
+    var za: uint64 = (uint64)wa * (uint64)pa + (uint64)wb * (uint64)pb + (uint64)m[k] * (uint64)fa +
+      (uint64)cca;
+    var zb: uint64 = (uint64)wa * (uint64)qa + (uint64)wb * (uint64)qb + (uint64)m[k] * (uint64)fb +
+      (uint64)ccb;
     if (k > 0) {
       a[k - 1] = (uint32)za & CRX_I31_MASK;
       b[k - 1] = (uint32)zb & CRX_I31_MASK;
@@ -849,18 +900,24 @@ fn crx_i31_co_reduce_mod(a: uint32*, b: uint32*, len: uint32, pa: int64, pb: int
   a[len - 1] = (uint32)cca;
   b[len - 1] = (uint32)ccb;
 
-  // -m <= a < 2 * m and -m <= b < 2 * m now (Montgomery reduction); the top word may have a 32nd bit; m may need adding or subtracting.
+  // Here -m <= a < 2 * m and -m <= b < 2 * m, and the top word may have a 32nd bit.
   crx_i31_finish_mod(a, len, m, (uint32)((uint64)cca >> 63));
   crx_i31_finish_mod(b, len, m, (uint32)((uint64)ccb >> 63));
 }
 
-/// internal: x = x / y mod m for odd m (m0i = crx_i31_ninv31(m[1])); x, y, m have the same size; t holds 3 times the word count of m (no header). Returns 1 if y is invertible, else 0 (x is not meaningful).
+/// x = x / y mod m for odd m, m0i = crx_i31_ninv31(m[1]); x, y and m have the same size.
+/// t holds 3 times the word count of m, without header.
+/// Returns 1 if y is invertible, else 0 with x meaningless.
 export fn crx_i31_moddiv(x: uint32*, y: uint32*, m: uint32*, m0i: uint32, t: uint32*) -> uint32 {
-  // Extended binary GCD keeping a, b, u, v with a * x = y * u and b * x = y * v mod m, from a = y, b = m, u = x, v = 0.
-  // Steps: a even: a = a / 2, u = u / 2 mod m; else b even: b = b / 2, v = v / 2 mod m; else a > b: a = (a - b) / 2, u = (u - v) / 2 mod m; else b = (b - a) / 2, v = (v - u) / 2 mod m.
-  // It stops at a = b = GCD(y, m); the division succeeds if that is 1 and the result is u. 2k - 2 steps suffice for a k-bit modulus.
-  // Each iteration uses the two top words and the low words of a and b to compute factors pa, pb, qa, qb with a' = (a * pa + b * pb) / 2^31
-  // and b' = (a * qa + b * qb) / 2^31 (exact). The choice is sometimes off and corrected (if a' < 0, pa and pb are negated); a and b shrink together by at least 30 bits per iteration.
+  // Extended binary GCD from a = y, b = m, u = x, v = 0, keeping a * x = y * u and b * x = y * v.
+  // Each step halves a if even, else b if even, else sets the larger of a and b to half their
+  // difference, and applies the same to u and v mod m.
+  // It stops at a = b = GCD(y, m); the division succeeds if that is 1, with result u.
+  // 2k - 2 steps suffice for a k-bit modulus.
+  // Each iteration takes factors pa, pb, qa, qb from the top and low words of a and b, with
+  // a' = (a * pa + b * pb) / 2^31 and b' = (a * qa + b * qb) / 2^31 (exact).
+  // A wrong choice is corrected by negating pa and pb when a' < 0.
+  // a and b shrink together by at least 30 bits per iteration.
   var len: uint32 = (m[0] + 31) >> 5;
   var a: uint32* = &t[0];
   var b: uint32* = &t[len];
@@ -876,8 +933,8 @@ export fn crx_i31_moddiv(x: uint32*, y: uint32*, m: uint32*, m0i: uint32, t: uin
 
   var num: uint32 = ((m[0] - (m[0] >> 5)) << 1) + 30;
   while (num >= 30) {
-    // Top words of a and b: for j the highest index with a[j] or b[j] nonzero (j >= 1), (a[j] << 31) + a[j - 1] and the same for b;
-    // if both are down to a word each, a[0] and b[0].
+    // Take the top words (a[j] << 31) + a[j - 1] and the same for b, for the highest j >= 1
+    // where a[j] or b[j] is nonzero; if both are down to one word, take a[0] and b[0].
     var c0: uint32 = 0xFFFFFFFF;
     var c1: uint32 = 0xFFFFFFFF;
     var a0: uint32 = 0;
@@ -897,7 +954,8 @@ export fn crx_i31_moddiv(x: uint32*, y: uint32*, m: uint32*, m0i: uint32, t: uin
       c0 = c0 & ((((aw | bw) + 0x7FFFFFFF) >> 31) - 1);
     }
 
-    // c1 = 0: two words were taken; c1 != 0 and c0 = 0: one word; c1 != 0 and c0 != 0 would mean both integers are zero.
+    // c1 = 0 means two words were taken, and c1 != 0 with c0 = 0 means one word.
+    // c1 != 0 with c0 != 0 would mean both integers are zero.
     a1 = a1 | (a0 & c1);
     a0 = a0 & (~c1);
     b1 = b1 | (b0 & c1);
@@ -914,14 +972,16 @@ export fn crx_i31_moddiv(x: uint32*, y: uint32*, m: uint32*, m0i: uint32, t: uin
     var qb: int64 = 1;
     var i: int32 = 0;
     while (i < 31) {
-      // At each iteration: a = (a - b) / 2 if a, b odd and a_hi > b_hi; b = (b - a) / 2 if both odd and a_hi <= b_hi;
-      // a = a / 2 if a even; b = b / 2 if a odd and b even. a_lo and b_lo double each iteration, so halving is a non-multiplication.
+      // a = (a - b) / 2 if both are odd and a_hi > b_hi, else b = (b - a) / 2 if both are odd.
+      // a = a / 2 if a is even; b = b / 2 if a is odd and b even.
+      // a_lo and b_lo double each iteration, so halving is a non-multiplication.
 
       // r = 1 if a_hi > b_hi (a 64-bit GT).
       var rz: uint64 = b_hi - a_hi;
       var r: uint32 = (uint32)((rz ^ ((a_hi ^ b_hi) & (a_hi ^ rz))) >> 63);
 
-      // cAB: b is subtracted from a; cBA: a from b; cA: a is halved. cAB and cBA are never both 1; if a is not halved, b is.
+      // cAB = 1 subtracts b from a, cBA = 1 subtracts a from b and cA = 1 halves a.
+      // cAB and cBA are never both 1, and when a is not halved, b is.
       var oa: uint32 = (a_lo >> i) & 1;
       var ob: uint32 = (b_lo >> i) & 1;
       var cAB: uint32 = oa & ob & r;
@@ -957,7 +1017,8 @@ export fn crx_i31_moddiv(x: uint32*, y: uint32*, m: uint32*, m0i: uint32, t: uin
     num = num - 30;
   }
 
-  // One array is 0 and the other holds the GCD; if a is 0 then u is 0 too and v holds the result. It is correct only if the GCD is 1.
+  // One of a and b is 0 and the other holds the GCD; if a is 0, u is 0 too and v holds the result.
+  // The result is correct only if the GCD is 1.
   var rg: uint32 = (a[0] | b[0]) ^ 1;
   u[0] = u[0] | v[0];
   k = 1;

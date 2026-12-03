@@ -7,12 +7,21 @@ fn main() -> int32 {
   var pw: string = "correct horse battery staple";
   var bad: string = "correct horse battery stapl3";
   var h: CrPwHash;
-  tc_rc("hash interactive", cr_pwhash_str(&h, pw.chars, (int64)pw.length, CR_PW_INTERACTIVE), CR_OK);
+  tc_rc(
+    "hash interactive",
+    cr_pwhash_str(&h, pw.chars, (int64)pw.length, CR_PW_INTERACTIVE),
+    CR_OK
+  );
   var text: string = cr_pwhash_text(&h);
-  tc_ok("argon2id prefix", text.length > 30 && text.chars[0] == 36 && text.chars[7] == 105 && text.chars[8] == 100);
+  tc_ok(
+    "argon2id prefix",
+    text.length > 30 && text.chars[0] == 36 && text.chars[7] == 105 && text.chars[8] == 100
+  );
   var want_prefix: string = "$argon2id$v=19$m=65536,t=2,p=1$";
   var pre_ok: bool = true;
-  for i in 0..want_prefix.length { if (text.chars[i] != want_prefix.chars[i]) { pre_ok = false; } }
+  for i in 0..want_prefix.length {
+    if (text.chars[i] != want_prefix.chars[i]) { pre_ok = false; }
+  }
   tc_ok("interactive parameters in string", pre_ok);
   tc_ok("verify ok", cr_pwhash_verify(&h, pw.chars, (int64)pw.length));
   tc_ok("wrong password fails", !cr_pwhash_verify(&h, bad.chars, (int64)bad.length));
@@ -31,12 +40,20 @@ fn main() -> int32 {
   tc_rc("from_text", cr_pwhash_from_text(&h3, text), CR_OK);
   tc_ok("from_text verifies", cr_pwhash_verify(&h3, pw.chars, (int64)pw.length));
   tc_rc("from_text empty", cr_pwhash_from_text(&h3, ""), CR_E_DECODE);
-  tc_rc("from_text wrong prefix", cr_pwhash_from_text(&h3, "$2b$12$abcdefghijklmnopqrstuv"), CR_E_DECODE);
+  tc_rc(
+    "from_text wrong prefix",
+    cr_pwhash_from_text(&h3, "$2b$12$abcdefghijklmnopqrstuv"),
+    CR_E_DECODE
+  );
   tc_ok("rejected text leaves zeros", tc_all_zero(&h3.b[0], 128));
   var t2: CrPwHash;
   cr_pwhash_from_text(&t2, text);
   var last: int64 = (int64)text.length - 2;
-  if (t2.b[last] == 65) { t2.b[last] = 66; } else { t2.b[last] = 65; }
+  if (t2.b[last] == 65) {
+    t2.b[last] = 66;
+  } else {
+    t2.b[last] = 65;
+  }
   tc_ok("tampered hash fails", !cr_pwhash_verify(&t2, pw.chars, (int64)pw.length));
   // Garbage and unterminated hashes fail closed.
   var g: CrPwHash;

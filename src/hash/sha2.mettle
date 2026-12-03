@@ -1,4 +1,4 @@
-// SHA-256, SHA-384 and SHA-512 (FIPS 180-4), internal and constant time; callers validate arguments.
+// SHA-256, SHA-384 and SHA-512 (FIPS 180-4), constant time; callers validate arguments.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -29,7 +29,7 @@ var g_crx_h256: uint32[8] = [
   (uint32)0x510e527f, (uint32)0x9b05688c, (uint32)0x1f83d9ab, (uint32)0x5be0cd19
 ];
 
-// SHA-512 constants are stored as (high, low) 32-bit halves because Mettle integer literals are 32-bit.
+// SHA-512 constants as (high, low) 32-bit halves, since Mettle integer literals are 32-bit.
 var g_crx_k512: uint32[160] = [
   (uint32)0x428a2f98, (uint32)0xd728ae22, (uint32)0x71374491, (uint32)0x23ef65cd,
   (uint32)0xb5c0fbcf, (uint32)0xec4d3b2f, (uint32)0xe9b5dba5, (uint32)0x8189dbbc,
@@ -87,7 +87,6 @@ var g_crx_h512: uint32[16] = [
   (uint32)0x1f83d9ab, (uint32)0xfb41bd6b, (uint32)0x5be0cd19, (uint32)0x137e2179
 ];
 
-/// internal: SHA-256 running state.
 export struct CrxSha256 {
   h: uint32[8];
   buf: uint8[64];
@@ -95,7 +94,6 @@ export struct CrxSha256 {
   total: uint64;
 }
 
-/// internal: SHA-512 running state.
 export struct CrxSha512 {
   h: uint64[8];
   buf: uint8[128];
@@ -103,7 +101,7 @@ export struct CrxSha512 {
   total: uint64;
 }
 
-/// internal: SHA-384 running state; same layout as CrxSha512.
+/// Same layout as CrxSha512.
 export struct CrxSha384 {
   h: uint64[8];
   buf: uint8[128];
@@ -139,7 +137,7 @@ fn crx_store64be(p: uint8*, v: uint64) {
   crx_store32be(&p[4], (uint32)v);
 }
 
-/// internal: portable SHA-256 compression of one block, also used by tests to check the SHA-NI path.
+/// Portable compression of one block; the tests check the SHA-NI path against it.
 export fn crx_sha256_block_sw(s: CrxSha256*, blk: uint8*) {
   var w: uint32[64];
   for i in 0..16 {
@@ -254,7 +252,6 @@ fn crx_sha256_blocks(s: CrxSha256*, p: uint8*, nblocks: int64) {
   }
 }
 
-/// internal: starts a SHA-256 computation.
 export fn crx_sha256_init(s: CrxSha256*) {
   for i in 0..8 {
     s->h[i] = g_crx_h256[i];
@@ -266,7 +263,6 @@ export fn crx_sha256_init(s: CrxSha256*) {
   s->total = 0;
 }
 
-/// internal: feeds n bytes into a SHA-256 computation.
 export fn crx_sha256_update(s: CrxSha256*, p: uint8*, n: int64) {
   s->total = s->total + (uint64)n;
   var pos: int64 = 0;
@@ -292,18 +288,24 @@ export fn crx_sha256_update(s: CrxSha256*, p: uint8*, n: int64) {
   }
 }
 
-/// internal: finishes SHA-256: writes 32 bytes to out, then wipes s.
+/// Writes 32 bytes to out, then wipes s.
 export fn crx_sha256_final(s: CrxSha256*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var i: int64 = s->buflen;
   s->buf[i] = 128;
   i = i + 1;
   if (i > 56) {
-    while (i < 64) { s->buf[i] = 0; i = i + 1; }
+    while (i < 64) {
+      s->buf[i] = 0;
+      i = i + 1;
+    }
     crx_sha256_blocks(s, &s->buf[0], 1);
     i = 0;
   }
-  while (i < 56) { s->buf[i] = 0; i = i + 1; }
+  while (i < 56) {
+    s->buf[i] = 0;
+    i = i + 1;
+  }
   crx_store64be(&s->buf[56], bits);
   crx_sha256_blocks(s, &s->buf[0], 1);
   for j in 0..8 {
@@ -312,7 +314,6 @@ export fn crx_sha256_final(s: CrxSha256*, out: uint8*) {
   cr_wipe((uint8*)s, (int64)sizeof(CrxSha256));
 }
 
-/// internal: starts a SHA-512 computation.
 export fn crx_sha512_init(s: CrxSha512*) {
   for i in 0..8 {
     s->h[i] = ((uint64)g_crx_h512[i * 2] << 32) | (uint64)g_crx_h512[i * 2 + 1];
@@ -324,7 +325,6 @@ export fn crx_sha512_init(s: CrxSha512*) {
   s->total = 0;
 }
 
-/// internal: feeds n bytes into a SHA-512 computation.
 export fn crx_sha512_update(s: CrxSha512*, p: uint8*, n: int64) {
   s->total = s->total + (uint64)n;
   var pos: int64 = 0;
@@ -349,7 +349,7 @@ export fn crx_sha512_update(s: CrxSha512*, p: uint8*, n: int64) {
   }
 }
 
-/// internal: finishes SHA-512: writes 64 bytes to out, then wipes s.
+/// Writes 64 bytes to out, then wipes s.
 export fn crx_sha512_final(s: CrxSha512*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var hibits: uint64 = s->total >> 61;
@@ -357,11 +357,17 @@ export fn crx_sha512_final(s: CrxSha512*, out: uint8*) {
   s->buf[i] = 128;
   i = i + 1;
   if (i > 112) {
-    while (i < 128) { s->buf[i] = 0; i = i + 1; }
+    while (i < 128) {
+      s->buf[i] = 0;
+      i = i + 1;
+    }
     crx_sha512_block(s, &s->buf[0]);
     i = 0;
   }
-  while (i < 112) { s->buf[i] = 0; i = i + 1; }
+  while (i < 112) {
+    s->buf[i] = 0;
+    i = i + 1;
+  }
   crx_store64be(&s->buf[112], hibits);
   crx_store64be(&s->buf[120], bits);
   crx_sha512_block(s, &s->buf[0]);
@@ -371,7 +377,6 @@ export fn crx_sha512_final(s: CrxSha512*, out: uint8*) {
   cr_wipe((uint8*)s, (int64)sizeof(CrxSha512));
 }
 
-/// internal: starts a SHA-384 computation.
 export fn crx_sha384_init(s: CrxSha384*) {
   for i in 0..8 {
     s->h[i] = ((uint64)g_crx_h384[i * 2] << 32) | (uint64)g_crx_h384[i * 2 + 1];
@@ -383,12 +388,11 @@ export fn crx_sha384_init(s: CrxSha384*) {
   s->total = 0;
 }
 
-/// internal: feeds n bytes into a SHA-384 computation.
 export fn crx_sha384_update(s: CrxSha384*, p: uint8*, n: int64) {
   crx_sha512_update((CrxSha512*)s, p, n);
 }
 
-/// internal: finishes SHA-384: writes 48 bytes to out, then wipes s.
+/// Writes 48 bytes to out, then wipes s.
 export fn crx_sha384_final(s: CrxSha384*, out: uint8*) {
   var full: uint8[64];
   crx_sha512_final((CrxSha512*)s, &full[0]);

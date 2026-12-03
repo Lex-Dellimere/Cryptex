@@ -1,4 +1,4 @@
-// SIMD ChaCha20 paths against the scalar block function, and crx_chacha20_xor against a byte-wise reference.
+// SIMD ChaCha20 against the scalar block function, and crx_chacha20_xor against a byte-wise model.
 import "cryptex/cipher/chacha";
 import "cryptex/core/util";
 import "tcheck";
@@ -104,7 +104,9 @@ fn main() -> int32 {
   var lvl: uint32 = crx_chacha_hw_level();
   if (lvl >= (uint32)1) { check_path("ssse3 blocks match scalar", 1, &key[0], &nonce[0]); }
   if (lvl >= (uint32)2) { check_path("avx2 blocks match scalar", 2, &key[0], &nonce[0]); }
-  if (lvl >= (uint32)2) { check_path("avx2 eight-block path matches scalar", 3, &key[0], &nonce[0]); }
+  if (lvl >= (uint32)2) {
+    check_path("avx2 eight-block path matches scalar", 3, &key[0], &nonce[0]);
+  }
 
   var bad: int32 = 0;
   var n: int64 = 0;

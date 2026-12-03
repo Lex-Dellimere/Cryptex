@@ -8,13 +8,21 @@ import "cryptex/mac/mac";
 /// Size of a pseudorandom key made by cr_hkdf_sha256_extract (the HMAC-SHA256 output size).
 export const CR_HKDF_SHA256_PRK_BYTES: int64 = 32;
 
-/// Largest output cr_hkdf_sha256_expand and cr_hkdf_sha256 can produce (255 * 32 bytes, RFC 5869 section 2.3).
+/// Largest output of cr_hkdf_sha256_expand and cr_hkdf_sha256: 255 * 32 bytes (RFC 5869 2.3).
 export const CR_HKDF_SHA256_MAX: int64 = 8160;
 
-/// HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA256(salt, ikm). An empty salt (0 with saltlen 0) acts as 32 zero bytes.
+/// HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA256(salt, ikm).
+/// An empty salt (0 with saltlen 0) acts as 32 zero bytes.
 /// prk is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (null pointer with a non-zero length, negative length); prk is wiped on error
-export fn cr_hkdf_sha256_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (null pointer with a non-zero length, negative length);
+/// prk is wiped on error
+export fn cr_hkdf_sha256_extract(
+  prk: uint8*,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64
+) -> int32 {
   if (prk == 0) { return CR_E_ARG; }
   cr_wipe(prk, 32);
   if (saltlen < 0 || ikmlen < 0 || (salt == 0 && saltlen > 0) || (ikm == 0 && ikmlen > 0)) {
@@ -35,10 +43,18 @@ export fn cr_hkdf_sha256_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm:
   return CR_OK;
 }
 
-/// HKDF-Expand (RFC 5869 section 2.3): stretches a pseudorandom key into outlen bytes of keying material.
+/// HKDF-Expand (RFC 5869 section 2.3): expands a pseudorandom key into outlen bytes.
 /// out is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (null pointer, outlen outside 1..8160, prklen < 32, bad infolen); out is wiped on error
-export fn cr_hkdf_sha256_expand(out: uint8*, outlen: int64, prk: uint8*, prklen: int64, info: uint8*, infolen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (null pointer, outlen outside 1..8160, prklen < 32, bad infolen);
+/// out is wiped on error
+export fn cr_hkdf_sha256_expand(
+  out: uint8*,
+  outlen: int64,
+  prk: uint8*,
+  prklen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   if (outlen < 1 || outlen > CR_HKDF_SHA256_MAX) { return CR_E_ARG; }
   cr_wipe(out, outlen);
@@ -87,8 +103,18 @@ export fn cr_hkdf_sha256_expand(out: uint8*, outlen: int64, prk: uint8*, prklen:
 
 /// HKDF-SHA256 in one call: extract with salt and ikm, then expand with info (RFC 5869).
 /// out is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (as cr_hkdf_sha256_extract and cr_hkdf_sha256_expand); out is wiped on error
-export fn cr_hkdf_sha256(out: uint8*, outlen: int64, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64, info: uint8*, infolen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (as cr_hkdf_sha256_extract and cr_hkdf_sha256_expand);
+/// out is wiped on error
+export fn cr_hkdf_sha256(
+  out: uint8*,
+  outlen: int64,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   if (outlen < 1 || outlen > CR_HKDF_SHA256_MAX) { return CR_E_ARG; }
   var prk: uint8[32];
@@ -106,13 +132,21 @@ export fn cr_hkdf_sha256(out: uint8*, outlen: int64, salt: uint8*, saltlen: int6
 /// Size of a pseudorandom key made by cr_hkdf_sha384_extract (the HMAC-SHA384 output size).
 export const CR_HKDF_SHA384_PRK_BYTES: int64 = 48;
 
-/// Largest output cr_hkdf_sha384_expand and cr_hkdf_sha384 can produce (255 * 48 bytes, RFC 5869 section 2.3).
+/// Largest output of cr_hkdf_sha384_expand and cr_hkdf_sha384: 255 * 48 bytes (RFC 5869 2.3).
 export const CR_HKDF_SHA384_MAX: int64 = 12240;
 
-/// HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA384(salt, ikm). An empty salt (0 with saltlen 0) acts as 48 zero bytes.
+/// HKDF-Extract (RFC 5869 section 2.2): prk = HMAC-SHA384(salt, ikm).
+/// An empty salt (0 with saltlen 0) acts as 48 zero bytes.
 /// prk is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (null pointer with a non-zero length, negative length); prk is wiped on error
-export fn cr_hkdf_sha384_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (null pointer with a non-zero length, negative length);
+/// prk is wiped on error
+export fn cr_hkdf_sha384_extract(
+  prk: uint8*,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64
+) -> int32 {
   if (prk == 0) { return CR_E_ARG; }
   cr_wipe(prk, 48);
   if (saltlen < 0 || ikmlen < 0 || (salt == 0 && saltlen > 0) || (ikm == 0 && ikmlen > 0)) {
@@ -133,10 +167,18 @@ export fn cr_hkdf_sha384_extract(prk: uint8*, salt: uint8*, saltlen: int64, ikm:
   return CR_OK;
 }
 
-/// HKDF-Expand (RFC 5869 section 2.3): stretches a pseudorandom key into outlen bytes of keying material.
+/// HKDF-Expand (RFC 5869 section 2.3): expands a pseudorandom key into outlen bytes.
 /// out is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (null pointer, outlen outside 1..12240, prklen < 48, bad infolen); out is wiped on error
-export fn cr_hkdf_sha384_expand(out: uint8*, outlen: int64, prk: uint8*, prklen: int64, info: uint8*, infolen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (null pointer, outlen outside 1..12240, prklen < 48, bad infolen);
+/// out is wiped on error
+export fn cr_hkdf_sha384_expand(
+  out: uint8*,
+  outlen: int64,
+  prk: uint8*,
+  prklen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   if (outlen < 1 || outlen > CR_HKDF_SHA384_MAX) { return CR_E_ARG; }
   cr_wipe(out, outlen);
@@ -185,8 +227,18 @@ export fn cr_hkdf_sha384_expand(out: uint8*, outlen: int64, prk: uint8*, prklen:
 
 /// HKDF-SHA384 in one call: extract with salt and ikm, then expand with info (RFC 5869).
 /// out is secret: the caller wipes it when done.
-/// returns: CR_OK; CR_E_ARG (as cr_hkdf_sha384_extract and cr_hkdf_sha384_expand); out is wiped on error
-export fn cr_hkdf_sha384(out: uint8*, outlen: int64, salt: uint8*, saltlen: int64, ikm: uint8*, ikmlen: int64, info: uint8*, infolen: int64) -> int32 {
+/// returns: CR_OK; CR_E_ARG (as cr_hkdf_sha384_extract and cr_hkdf_sha384_expand);
+/// out is wiped on error
+export fn cr_hkdf_sha384(
+  out: uint8*,
+  outlen: int64,
+  salt: uint8*,
+  saltlen: int64,
+  ikm: uint8*,
+  ikmlen: int64,
+  info: uint8*,
+  infolen: int64
+) -> int32 {
   if (out == 0) { return CR_E_ARG; }
   if (outlen < 1 || outlen > CR_HKDF_SHA384_MAX) { return CR_E_ARG; }
   var prk: uint8[48];

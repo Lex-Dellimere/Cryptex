@@ -4,7 +4,8 @@
 export const CR_OK: int32 = 0;
 /// CR_E_INIT: never returned.
 export const CR_E_INIT: int32 = -1;
-/// CR_E_ARG: an argument is invalid (null pointer with a non-zero length, negative length, length outside the primitive's allowed range).
+/// CR_E_ARG: an argument is invalid (null pointer with a non-zero length, negative length, length
+/// outside the primitive's allowed range).
 export const CR_E_ARG: int32 = -2;
 /// CR_E_SPACE: the caller's output buffer is too small. Nothing is written.
 export const CR_E_SPACE: int32 = -3;
@@ -12,11 +13,14 @@ export const CR_E_SPACE: int32 = -3;
 export const CR_E_VERIFY: int32 = -4;
 /// CR_E_DECODE: hex or base64url input is malformed or non-canonical.
 export const CR_E_DECODE: int32 = -5;
-/// CR_E_INTERNAL: an internal failure that is not the caller's fault (the kernel random source failed, or memory for Argon2id could not be mapped).
+/// CR_E_INTERNAL: an internal failure that is not the caller's fault (the kernel random source
+/// failed, or memory for Argon2id could not be mapped).
 export const CR_E_INTERNAL: int32 = -6;
-/// CR_E_KEY: a public key is unusable (X25519 result is all zero, i.e. the peer sent a low-order point). Outputs are wiped.
+/// CR_E_KEY: a public key is unusable (X25519 result is all zero, i.e. the peer sent a low-order
+/// point). Outputs are wiped.
 export const CR_E_KEY: int32 = -7;
-/// CR_E_EXPIRED: a signed value is authentic but its expiry time has passed (cr_signed_verify_until). The value is not released.
+/// CR_E_EXPIRED: a signed value is authentic but its expiry time has passed
+/// (cr_signed_verify_until). The value is not released.
 export const CR_E_EXPIRED: int32 = -8;
 
 /// Names a status code for logs.

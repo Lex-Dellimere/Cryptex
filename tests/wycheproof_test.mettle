@@ -36,9 +36,18 @@ fn wp_x25519() {
     var row: string = VEC_WP_X25519[r];
     var label: string = "x25519 row {r}";
     var e: string = tc_field(row, 3);
-    tc_ok(label + " decoded", tc_unhex(tc_field(row, 0), &sk.b[0], 32) == 32
-      && tc_unhex(tc_field(row, 1), &pk.b[0], 32) == 32
-      && tc_unhex(tc_field(row, 2), &want[0], 32) == 32);
+    tc_ok(
+      label + " decoded",
+      tc_unhex(
+        tc_field(row, 0),
+        &sk.b[0],
+        32
+      ) == 32 && tc_unhex(
+        tc_field(row, 1),
+        &pk.b[0],
+        32
+      ) == 32 && tc_unhex(tc_field(row, 2), &want[0], 32) == 32
+    );
     tc_fill(&out.b[0], 32, 255);
     var rc: int32 = cr_x25519_shared(&out, &sk, &pk);
     if (e == "v") {
@@ -104,10 +113,24 @@ fn wp_chachapoly() {
     if (mlen == 0) { mp = 0; }
     var plen: int64 = 99;
     tc_fill(&pt[0], 560, 255);
-    var rc: int32 = cr_chacha20poly1305_decrypt(&pt[0], 560, &plen, &want[0], wlen, adp, alen, &nonce, &key);
+    var rc: int32 = cr_chacha20poly1305_decrypt(
+      &pt[0],
+      560,
+      &plen,
+      &want[0],
+      wlen,
+      adp,
+      alen,
+      &nonce,
+      &key
+    );
     if (e == "v") {
       var clen: int64 = 0;
-      tc_rc(label + " encrypt", cr_chacha20poly1305_encrypt(&ct[0], 560, &clen, mp, mlen, adp, alen, &nonce, &key), CR_OK);
+      tc_rc(
+        label + " encrypt",
+        cr_chacha20poly1305_encrypt(&ct[0], 560, &clen, mp, mlen, adp, alen, &nonce, &key),
+        CR_OK
+      );
       tc_ok(label + " ciphertext", clen == wlen && cr_equal(&ct[0], &want[0], wlen));
       tc_rc(label + " decrypt", rc, CR_OK);
       tc_ok(label + " plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
@@ -149,7 +172,11 @@ fn wp_xchachapoly() {
     var rc: int32 = cr_aead_decrypt(&pt[0], 560, &plen, &want[0], wlen, adp, alen, &nonce, &key);
     if (e == "v") {
       var clen: int64 = 0;
-      tc_rc(label + " encrypt", cr_aead_encrypt(&ct[0], 560, &clen, mp, mlen, adp, alen, &nonce, &key), CR_OK);
+      tc_rc(
+        label + " encrypt",
+        cr_aead_encrypt(&ct[0], 560, &clen, mp, mlen, adp, alen, &nonce, &key),
+        CR_OK
+      );
       tc_ok(label + " ciphertext", clen == wlen && cr_equal(&ct[0], &want[0], wlen));
       tc_rc(label + " decrypt", rc, CR_OK);
       tc_ok(label + " plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
@@ -252,11 +279,19 @@ fn wp_hkdf() {
     if (e == "v") {
       var wl: int64 = tc_unhex(tc_field(row, 4), &want[0], 8160);
       tc_ok(label + " okm decoded", wl == size && size >= 1 && size <= 8160);
-      tc_rc(label + " rc", cr_hkdf_sha256(&out[0], size, &salt[0], sl, &ikm[0], il, &info[0], nl), CR_OK);
+      tc_rc(
+        label + " rc",
+        cr_hkdf_sha256(&out[0], size, &salt[0], sl, &ikm[0], il, &info[0], nl),
+        CR_OK
+      );
       tc_ok(label + " okm", cr_equal(&out[0], &want[0], size));
     } else {
       tc_ok(label + " size over the limit", size > 8160);
-      tc_rc(label + " rc (invalid)", cr_hkdf_sha256(&out[0], size, &salt[0], sl, &ikm[0], il, &info[0], nl), CR_E_ARG);
+      tc_rc(
+        label + " rc (invalid)",
+        cr_hkdf_sha256(&out[0], size, &salt[0], sl, &ikm[0], il, &info[0], nl),
+        CR_E_ARG
+      );
     }
     rows = rows + 1;
   }

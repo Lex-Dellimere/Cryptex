@@ -1,4 +1,5 @@
-// Legacy hashes MD5 and SHA-1, one-shot and streaming. Not for security: use them only where a standard requires them, such as RFC 9562 UUIDs.
+// Legacy hashes MD5 and SHA-1, one-shot and streaming.
+// Not for security: use them only where a standard requires them, such as RFC 9562 UUIDs.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -51,7 +52,8 @@ export fn cr_md5_update(st: CrMd5State*, msg: uint8*, n: int64) -> int32 {
 }
 
 /// Finishes a streaming MD5 hash and writes the digest. Always wipes st, also on error.
-/// returns: CR_OK; CR_E_ARG (null st or out); with a null out the state is wiped and nothing is written
+/// returns: CR_OK; CR_E_ARG (null st or out);
+/// with a null out the state is wiped and nothing is written
 export fn cr_md5_final(st: CrMd5State*, out: CrMd5*) -> int32 {
   if (st == 0) { return CR_E_ARG; }
   if (out == 0) {
@@ -101,7 +103,8 @@ export fn cr_sha1_update(st: CrSha1State*, msg: uint8*, n: int64) -> int32 {
 }
 
 /// Finishes a streaming SHA-1 hash and writes the digest. Always wipes st, also on error.
-/// returns: CR_OK; CR_E_ARG (null st or out); with a null out the state is wiped and nothing is written
+/// returns: CR_OK; CR_E_ARG (null st or out);
+/// with a null out the state is wiped and nothing is written
 export fn cr_sha1_final(st: CrSha1State*, out: CrSha1*) -> int32 {
   if (st == 0) { return CR_E_ARG; }
   if (out == 0) {

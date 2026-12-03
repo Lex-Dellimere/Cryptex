@@ -19,7 +19,14 @@ fn in_set(c: uint8, a: string) -> bool {
 }
 
 // Generates one token and checks its shape; returns its text (a view of buf).
-fn shape(buf: uint8*, label: string, prefix: string, alpha: int32, aset: string, nchars: int64) -> string {
+fn shape(
+  buf: uint8*,
+  label: string,
+  prefix: string,
+  alpha: int32,
+  aset: string,
+  nchars: int64
+) -> string {
   var n: int64 = 77;
   var plen: int64 = (int64)prefix.length;
   tc_rc(label + " rc", cr_token_new(buf, 300, &n, prefix, alpha, nchars), CR_OK);
@@ -43,8 +50,8 @@ fn shape(buf: uint8*, label: string, prefix: string, alpha: int32, aset: string,
   return tok;
 }
 
-// Generates tokens until at least `want` random chars exist; every character
-// of the alphabet must have appeared.
+// Generates tokens until at least `want` random characters exist.
+// Every character of the alphabet must appear.
 fn coverage(label: string, alpha: int32, aset: string, nchars: int64, want: int64) {
   var seen: int32[256];
   var total: int64 = 0;
@@ -53,7 +60,10 @@ fn coverage(label: string, alpha: int32, aset: string, nchars: int64, want: int6
   var allok: bool = true;
   while (total < want) {
     var rc: int32 = cr_token_new(&buf[0], 64, &n, "", alpha, nchars);
-    if (rc != CR_OK) { allok = false; total = want; }
+    if (rc != CR_OK) {
+      allok = false;
+      total = want;
+    }
     var i: int64 = 0;
     while (i < n) {
       seen[(int64)buf[i]] = seen[(int64)buf[i]] + 1;
@@ -89,8 +99,7 @@ fn bytes_are(p: uint8*, n: int64, s: string) -> bool {
   return true;
 }
 
-// Shape of a generated code: total length, a '-' exactly at every
-// (group+1)-th position, every other byte in the alphabet, a nul after.
+// Checks a code's length, a '-' at every (group+1)-th position, alphabet bytes elsewhere, a nul.
 fn code_shape(label: string, nchars: int64, group: int64, total: int64) {
   var buf: uint8[64];
   var n: int64 = 77;
@@ -132,8 +141,8 @@ fn norm_ok(label: string, input: string, want: string) {
   tc_ok(label + " nul", buf[n] == 0);
 }
 
-// Normalizes input into a 64-byte buffer pre-filled with 7; expects status
-// want, length 0 and the whole buffer wiped.
+// Normalizes input into a 64-byte buffer filled with 7s.
+// Expects status want, length 0 and the whole buffer wiped.
 fn norm_err(label: string, input: string, cap: int64, want: int32) {
   var buf: uint8[64];
   tc_fill(&buf[0], 64, 7);
@@ -165,23 +174,56 @@ fn main() -> int32 {
   coverage("base32 distribution", CR_TOKEN_BASE32, A32, 26, 2000);
 
   // check: accepts and rejects (22 base62 characters = 130 bits)
-  tc_ok("check accepts fixed", cr_token_check("mtlr_0123456789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check wrong prefix", !cr_token_check("mtlx_0123456789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22));
+  tc_ok(
+    "check accepts fixed",
+    cr_token_check("mtlr_0123456789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
+  tc_ok(
+    "check wrong prefix",
+    !cr_token_check("mtlx_0123456789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
   tc_ok("check no prefix", !cr_token_check("0123456789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check one short", !cr_token_check("mtlr_0123456789abcdefghijk", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check one long", !cr_token_check("mtlr_0123456789abcdefghijklm", "mtlr_", CR_TOKEN_BASE62, 22));
+  tc_ok(
+    "check one short",
+    !cr_token_check("mtlr_0123456789abcdefghijk", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
+  tc_ok(
+    "check one long",
+    !cr_token_check("mtlr_0123456789abcdefghijklm", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
   tc_ok("check empty", !cr_token_check("", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check base62 dash", !cr_token_check("mtlr_01234-6789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check base62 underscore", !cr_token_check("mtlr_01234_6789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22));
-  tc_ok("check base62 21 chars", !cr_token_check("mtlr_0123456789abcdefghijk", "mtlr_", CR_TOKEN_BASE62, 21));
-  tc_ok("check base32 accepts", cr_token_check("0123456789abcdefghjkmnpqrstvwxyz", "", CR_TOKEN_BASE32, 32));
-  tc_ok("check base32 26 accepts", cr_token_check("0123456789abcdefghjkmnpqrs", "", CR_TOKEN_BASE32, 26));
-  tc_ok("check base32 25 chars", !cr_token_check("0123456789abcdefghjkmnpqr", "", CR_TOKEN_BASE32, 25));
+  tc_ok(
+    "check base62 dash",
+    !cr_token_check("mtlr_01234-6789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
+  tc_ok(
+    "check base62 underscore",
+    !cr_token_check("mtlr_01234_6789abcdefghijkl", "mtlr_", CR_TOKEN_BASE62, 22)
+  );
+  tc_ok(
+    "check base62 21 chars",
+    !cr_token_check("mtlr_0123456789abcdefghijk", "mtlr_", CR_TOKEN_BASE62, 21)
+  );
+  tc_ok(
+    "check base32 accepts",
+    cr_token_check("0123456789abcdefghjkmnpqrstvwxyz", "", CR_TOKEN_BASE32, 32)
+  );
+  tc_ok(
+    "check base32 26 accepts",
+    cr_token_check("0123456789abcdefghjkmnpqrs", "", CR_TOKEN_BASE32, 26)
+  );
+  tc_ok(
+    "check base32 25 chars",
+    !cr_token_check("0123456789abcdefghjkmnpqr", "", CR_TOKEN_BASE32, 25)
+  );
   tc_ok("check base32 u", !cr_token_check("0123456789abcdefghjkmnpqru", "", CR_TOKEN_BASE32, 26));
   tc_ok("check base32 i", !cr_token_check("0123456789abcdefghjkmnpqri", "", CR_TOKEN_BASE32, 26));
   tc_ok("check base32 l", !cr_token_check("0123456789abcdefghjkmnpqrl", "", CR_TOKEN_BASE32, 26));
   tc_ok("check base32 o", !cr_token_check("0123456789abcdefghjkmnpqro", "", CR_TOKEN_BASE32, 26));
-  tc_ok("check base32 upper A", !cr_token_check("0123456789abcdefghjkmnpqrA", "", CR_TOKEN_BASE32, 26));
+  tc_ok(
+    "check base32 upper A",
+    !cr_token_check("0123456789abcdefghjkmnpqrA", "", CR_TOKEN_BASE32, 26)
+  );
   tc_ok("check unknown alphabet 0", !cr_token_check("0123456789abcdefghijkl", "", 0, 22));
   tc_ok("check alphabet 3", !cr_token_check("0123456789abcdefghijkl", "", 3, 22));
   tc_ok("check alphabet 4", !cr_token_check("0123456789abcdefghijkl", "", 4, 22));
@@ -190,7 +232,14 @@ fn main() -> int32 {
 
   new_rc("prefix with dot", "a.b", CR_TOKEN_BASE62, 22, 64, CR_E_ARG);
   new_rc("prefix with space", "a b", CR_TOKEN_BASE62, 22, 64, CR_E_ARG);
-  new_rc("prefix 33 bytes", "abcdefghijklmnopqrstuvwxyz_-01234", CR_TOKEN_BASE62, 22, 300, CR_E_ARG);
+  new_rc(
+    "prefix 33 bytes",
+    "abcdefghijklmnopqrstuvwxyz_-01234",
+    CR_TOKEN_BASE62,
+    22,
+    300,
+    CR_E_ARG
+  );
   new_rc("nchars 7", "", CR_TOKEN_BASE62, 7, 64, CR_E_ARG);
   new_rc("nchars 257", "", CR_TOKEN_BASE62, 257, 300, CR_E_ARG);
   new_rc("alphabet 0", "", 0, 22, 64, CR_E_ARG);
@@ -214,7 +263,11 @@ fn main() -> int32 {
   var guard: uint8[64];
   tc_fill(&guard[0], 64, 7);
   var gn: int64 = 0;
-  tc_rc("space guard rc", cr_token_new(&guard[0], 45, &gn, "mtlr_", CR_TOKEN_BASE62, 40), CR_E_SPACE);
+  tc_rc(
+    "space guard rc",
+    cr_token_new(&guard[0], 45, &gn, "mtlr_", CR_TOKEN_BASE62, 40),
+    CR_E_SPACE
+  );
   tc_ok("space writes nothing", guard[0] == 7 && guard[44] == 7);
   var nb: uint8[64];
   tc_rc("null out_len", cr_token_new(&nb[0], 64, 0, "", CR_TOKEN_BASE62, 22), CR_E_ARG);
@@ -238,7 +291,12 @@ fn main() -> int32 {
 
   var d: CrSha256;
   tc_rc("hash rc", cr_token_hash(&d, "mtlr_abc123"), CR_OK);
-  tc_hex_eq("hash vector", &d.b[0], 32, "13ef5275390bb05130708bef7d481915ea66d78eda2e5672152ae8a07b223065");
+  tc_hex_eq(
+    "hash vector",
+    &d.b[0],
+    32,
+    "13ef5275390bb05130708bef7d481915ea66d78eda2e5672152ae8a07b223065"
+  );
   tc_rc("hash null out", cr_token_hash(0, "mtlr_abc123"), CR_E_ARG);
 
   code_shape("code 10/5", 10, 5, 11);
@@ -334,13 +392,28 @@ fn main() -> int32 {
   }
   var h: CrHmacSha256;
   tc_rc("code hash typed rc", cr_code_hash(&h, &k0, "ABCDE-I2345"), CR_OK);
-  tc_hex_eq("code hash typed", &h.b[0], 32, "27669a33d6445944f539b7f0a13bcc0ebd4df2e3a76dac28bfb647941f18da42");
+  tc_hex_eq(
+    "code hash typed",
+    &h.b[0],
+    32,
+    "27669a33d6445944f539b7f0a13bcc0ebd4df2e3a76dac28bfb647941f18da42"
+  );
   var h2: CrHmacSha256;
   tc_rc("code hash canonical rc", cr_code_hash(&h2, &k0, "abcde12345"), CR_OK);
-  tc_hex_eq("code hash canonical", &h2.b[0], 32, "27669a33d6445944f539b7f0a13bcc0ebd4df2e3a76dac28bfb647941f18da42");
+  tc_hex_eq(
+    "code hash canonical",
+    &h2.b[0],
+    32,
+    "27669a33d6445944f539b7f0a13bcc0ebd4df2e3a76dac28bfb647941f18da42"
+  );
   var h3: CrHmacSha256;
   tc_rc("code hash pepper 2 rc", cr_code_hash(&h3, &k1, "ABCDE-I2345"), CR_OK);
-  tc_hex_eq("code hash pepper 2", &h3.b[0], 32, "fa9e9627b133467505d0a2bcb32e983335a367f04d0c87bdface070feb98d998");
+  tc_hex_eq(
+    "code hash pepper 2",
+    &h3.b[0],
+    32,
+    "fa9e9627b133467505d0a2bcb32e983335a367f04d0c87bdface070feb98d998"
+  );
   var h4: CrHmacSha256;
   tc_rc("code hash pepper 2 canonical rc", cr_code_hash(&h4, &k1, "abcde12345"), CR_OK);
   tc_ok("code hash pepper 2 canonical", cr_equal(&h3.b[0], &h4.b[0], 32));
