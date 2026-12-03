@@ -1,10 +1,5 @@
-// RSASSA-PKCS1-v1_5 and RSASSA-PSS (RFC 8017) signing and verification over cryptex/ecc/i31.
-//
-// Ported from BearSSL (rsa_i31_pub.c, rsa_pkcs1_sig_unpad.c,
-// rsa_pss_sig_unpad.c, mgf1.c for verification; rsa_i31_priv.c,
-// rsa_pkcs1_sig_pad.c, rsa_pss_sig_pad.c, rsa_i31_pkcs1_sign.c,
-// rsa_i31_pss_sign.c for signing), Copyright (c) 2016-2018 Thomas Pornin,
-// MIT license; see NOTICE.
+// RSASSA-PKCS1-v1_5 and RSASSA-PSS (RFC 8017) signing and verification over cryptex/ecc/i31. ported
+// from BearSSL (rsa_i31_*.c, rsa_*_sig_*.c, mgf1.c), (c) 2016-2018 Thomas Pornin, MIT, see NOTICE.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -62,7 +57,7 @@ fn crx_rsa_key_ok(n: uint8*, nlen: int64, e: uint8*, elen: int64) -> bool {
   return true;
 }
 
-/// x = x ^ e mod n, x big-endian and as long as n; false if xlen != nlen or x is not below n.
+/// x = x ^ e mod n, x big-endian and as long as n, false if xlen != nlen or x is not below n.
 export fn crx_rsa_public(
   x: uint8*,
   xlen: int64,
@@ -85,7 +80,7 @@ export fn crx_rsa_public(
 }
 
 /// XORs len MGF1 (RFC 8017 B.2.1) mask bytes from seed (at most 64 bytes) into data.
-/// hash is a CR_HASH_* id; false for a bad hash or seed.
+/// hash is a CR_HASH_* id, false for a bad hash or seed.
 export fn crx_mgf1_xor(
   data: uint8*,
   len: int64,
@@ -122,7 +117,7 @@ export fn crx_mgf1_xor(
   return true;
 }
 
-// 00 01 FF..FF (eight or more) 00 DigestInfo (NULL parameters) hash; BearSSL rsa_pkcs1_sig_unpad.c.
+// 00 01 FF..FF (eight or more) 00 DigestInfo (NULL parameters) hash, BearSSL rsa_pkcs1_sig_unpad.c.
 fn crx_rsa_pkcs1_unpad(
   sig: uint8*,
   sig_len: int64,
@@ -170,7 +165,7 @@ fn crx_rsa_pkcs1_unpad(
   return cr_equal(&sig[sig_len - hash_len], hash, hash_len);
 }
 
-// BearSSL rsa_pss_sig_unpad.c: checks the decoded signature x against mhash; modifies x.
+// BearSSL rsa_pss_sig_unpad.c: checks the decoded signature x against mhash, modifies x.
 fn crx_rsa_pss_unpad(
   hash: int32,
   mhash: uint8*,
@@ -238,11 +233,8 @@ fn crx_rsa_pss_unpad(
   return r == 0;
 }
 
-/// Verifies an RSASSA-PKCS1-v1_5 signature (RFC 8017 8.2.2) over msg; mod and e are big-endian and
-/// may carry leading zero bytes.
-/// Verification uses public data only and is not constant time.
-/// returns: true only for a valid signature; false for a bad signature or argument (mod 2048 to
-/// 4096 bits and odd, e odd and at most 8 bytes, sig_len equal to the modulus length).
+/// verifies an RSASSA-PKCS1-v1_5 signature (RFC 8017 8.2.2), mod and e are big-endian, public.
+/// returns: true only for a valid signature (mod 2048 to 4096 bits and odd, e odd up to 8 bytes)
 export fn cr_rsa_verify_pkcs1(
   sig: uint8*,
   sig_len: int64,
@@ -279,11 +271,8 @@ export fn cr_rsa_verify_pkcs1(
   return crx_rsa_pkcs1_unpad(&x[0], sig_len, oid, hlen, &h[0]);
 }
 
-/// Verifies an RSASSA-PSS signature (RFC 8017 8.1.2) over msg; the salt is as long as the hash and
-/// MGF1 uses the same hash.
-/// Verification uses public data only and is not constant time.
-/// returns: true only for a valid signature; false for a bad signature or argument (mod 2048 to
-/// 4096 bits and odd, e odd and at most 8 bytes, sig_len equal to the modulus length).
+/// verifies an RSASSA-PSS signature (RFC 8017 8.1.2), salt as long as the hash, MGF1 same hash.
+/// returns: true only for a valid signature (mod 2048 to 4096 bits and odd, e odd up to 8 bytes)
 export fn cr_rsa_verify_pss(
   sig: uint8*,
   sig_len: int64,
@@ -319,11 +308,8 @@ export fn cr_rsa_verify_pss(
   return crx_rsa_pss_unpad(hash, &h[0], hlen, np, nlen, &x[0]);
 }
 
-/// An RSA private key: big-endian PKCS#1 fields (RFC 8017 A.1.2) n, e, p, q, dp, dq, qinv with
-/// their lengths; leading zero bytes allowed.
-/// The modulus has 2048 to 4096 bits, p and q are odd with at most 2080 bits; the caller owns the
-/// bytes and wipes p, q, dp, dq, qinv.
-/// Zero the struct when declared.
+/// an RSA private key: big-endian PKCS#1 fields (RFC 8017 A.1.2) n, e, p, q, dp, dq, qinv, lengths
+/// the modulus has 2048 to 4096 bits, the caller owns and wipes the bytes, zero it on declare.
 export struct CrRsaPrivate {
   n: uint8*;
   n_len: int64;
@@ -381,7 +367,7 @@ fn crx_rsa_view_key(v: CrxRsaView*, k: CrRsaPrivate*) -> bool {
   return true;
 }
 
-/// x = x ^ d mod p*q by CRT (BearSSL rsa_i31_priv.c); returns 1 on success, else 0.
+/// x = x ^ d mod p*q by CRT (BearSSL rsa_i31_priv.c), returns 1 on success, else 0.
 export fn crx_rsa_private(x: uint8*, n_bitlen: int64, sk: CrRsaPrivate*) -> uint32 {
   var tmp: uint32[553];
   var prod: uint8[520];
@@ -484,7 +470,7 @@ export fn crx_rsa_private(x: uint8*, n_bitlen: int64, sk: CrRsaPrivate*) -> uint
   return p0i & q0i & r;
 }
 
-// 00 01 FF..FF (eight or more) 00 DigestInfo (NULL parameters) hash; BearSSL rsa_pkcs1_sig_pad.c.
+// 00 01 FF..FF (eight or more) 00 DigestInfo (NULL parameters) hash, BearSSL rsa_pkcs1_sig_pad.c.
 fn crx_rsa_pkcs1_pad(
   oid: uint8*,
   hash: uint8*,
@@ -528,7 +514,7 @@ fn crx_rsa_pkcs1_pad(
   return true;
 }
 
-// BearSSL rsa_pss_sig_pad.c over x for the message hash mhash; this port takes the salt as input.
+// BearSSL rsa_pss_sig_pad.c over x for the message hash mhash, this port takes the salt as input.
 fn crx_rsa_pss_pad(
   hash: int32,
   mhash: uint8*,
@@ -597,7 +583,7 @@ fn crx_rsa_pss_pad(
   return true;
 }
 
-// Checks the common signing arguments, hashes msg into h and fills the key view; *sig_len is 0, or
+// checks the common signing arguments, hashes msg into h and fills the key view, *sig_len is 0, or
 // the modulus length for CR_E_SPACE.
 fn crx_rsa_sign_prepare(
   sig: uint8*,
@@ -624,7 +610,7 @@ fn crx_rsa_sign_prepare(
   return CR_OK;
 }
 
-// Runs the private operation and checks it with the public one; sig is wiped if they disagree.
+// runs the private operation and checks it with the public one, sig is wiped if they disagree.
 fn crx_rsa_sign_finish(
   sig: uint8*,
   sig_len: int64*,
@@ -695,12 +681,8 @@ export fn crx_rsa_sign_pss_salt(
   return st;
 }
 
-/// Signs msg with RSASSA-PSS (RFC 8017 8.1.1, 9.1.1) and a random salt as long as the hash.
-/// The signature is the modulus length and is verified with the public key before release.
-/// Signing time depends only on the sizes of the key parts, never on their values or the message.
-/// returns: CR_OK; CR_E_ARG (null pointer, bad hash or key part); CR_E_SPACE with *sig_len the
-/// length needed; CR_E_INTERNAL (random source or fault check fails; sig is zeroed).
-/// On other errors *sig_len = 0.
+/// signs msg with RSASSA-PSS (RFC 8017 8.1.1) and a random salt, checked with the public key first.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE (*sig_len is the length needed), CR_E_INTERNAL (sig zeroed)
 export fn cr_rsa_sign_pss(
   sig: uint8*,
   sig_cap: int64,
@@ -723,12 +705,8 @@ export fn cr_rsa_sign_pss(
   return st;
 }
 
-/// Signs msg with RSASSA-PKCS1-v1_5 (RFC 8017 8.2.1, 9.2); the signature is deterministic.
-/// The signature is the modulus length and is verified with the public key before release.
-/// Signing time depends only on the sizes of the key parts, never on their values or the message.
-/// returns: CR_OK; CR_E_ARG (null pointer, bad hash or key part); CR_E_SPACE with *sig_len the
-/// length needed; CR_E_INTERNAL if the fault check fails (sig is zeroed).
-/// On other errors *sig_len = 0.
+/// signs msg with RSASSA-PKCS1-v1_5 (RFC 8017 8.2.1), deterministic, checked with the public key.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE (*sig_len is the length needed), CR_E_INTERNAL (sig zeroed)
 export fn cr_rsa_sign_pkcs1(
   sig: uint8*,
   sig_cap: int64,

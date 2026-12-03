@@ -1,7 +1,5 @@
-// ChaCha20 on x86-64 with SSSE3 and AVX2, chosen at run time; constant time.
-// The SIMD instructions are db bytes assembled by GNU as.
-// Layout follows OpenSSL ChaCha20_8x, libsodium (Romain Dolbeau) and RustCrypto chacha20;
-// see docs/references.md.
+// ChaCha20 on x86-64 with SSSE3 and AVX2, chosen at run time, constant time, SIMD as db bytes.
+// layout follows OpenSSL ChaCha20_8x, libsodium and RustCrypto chacha20, see docs/references.md.
 
 /// 2 if this CPU has AVX2 and the OS saves ymm registers, 1 if SSSE3 only, else 0.
 @naked export fn crx_chacha_hw_level() -> uint32 {
@@ -36,8 +34,8 @@
   }
 }
 
-/// As crx_chacha_avx2_blocks, eight blocks per pass; nblocks is a multiple of 8.
-/// Requires crx_chacha_hw_level() == 2.
+/// as crx_chacha_avx2_blocks, eight blocks per pass, nblocks is a multiple of 8.
+/// requires crx_chacha_hw_level() == 2.
 @naked export fn crx_chacha_avx2x8_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx
@@ -372,9 +370,8 @@
   }
 }
 
-/// XORs nblocks 64-byte blocks of src with the keystream into dst; st is not changed.
-/// nblocks is a multiple of 4 and the counter st[12] wraps modulo 2^32.
-/// Requires crx_chacha_hw_level() == 2.
+/// XORs nblocks 64-byte blocks of src with the keystream into dst, st is not changed.
+/// nblocks is a multiple of 4, the counter st[12] wraps modulo 2^32, needs hw level 2.
 @naked export fn crx_chacha_avx2_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx
@@ -561,8 +558,8 @@
   }
 }
 
-/// As crx_chacha_avx2_blocks with SSSE3, two blocks per pass; nblocks is a multiple of 2.
-/// Requires crx_chacha_hw_level() >= 1.
+/// as crx_chacha_avx2_blocks with SSSE3, two blocks per pass, nblocks is a multiple of 2.
+/// requires crx_chacha_hw_level() >= 1.
 @naked export fn crx_chacha_ssse3_blocks(st: uint32*, src: uint8*, dst: uint8*, nblocks: int64) {
   asm {
     test rcx, rcx

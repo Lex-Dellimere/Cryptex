@@ -1,4 +1,4 @@
-// SHA-256, SHA-384 and SHA-512 (FIPS 180-4), constant time; callers validate arguments.
+// SHA-256, SHA-384 and SHA-512 (FIPS 180-4), constant time, callers validate arguments.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -101,7 +101,7 @@ export struct CrxSha512 {
   total: uint64;
 }
 
-/// Same layout as CrxSha512.
+/// same layout as CrxSha512.
 export struct CrxSha384 {
   h: uint64[8];
   buf: uint8[128];
@@ -137,7 +137,7 @@ fn crx_store64be(p: uint8*, v: uint64) {
   crx_store32be(&p[4], (uint32)v);
 }
 
-/// Portable compression of one block; the tests check the SHA-NI path against it.
+/// portable compression of one block, the tests check the SHA-NI path against it.
 export fn crx_sha256_block_sw(s: CrxSha256*, blk: uint8*) {
   var w: uint32[64];
   for i in 0..16 {
@@ -288,7 +288,7 @@ export fn crx_sha256_update(s: CrxSha256*, p: uint8*, n: int64) {
   }
 }
 
-/// Writes 32 bytes to out, then wipes s.
+/// writes 32 bytes to out, then wipes s.
 export fn crx_sha256_final(s: CrxSha256*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var i: int64 = s->buflen;
@@ -349,7 +349,7 @@ export fn crx_sha512_update(s: CrxSha512*, p: uint8*, n: int64) {
   }
 }
 
-/// Writes 64 bytes to out, then wipes s.
+/// writes 64 bytes to out, then wipes s.
 export fn crx_sha512_final(s: CrxSha512*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var hibits: uint64 = s->total >> 61;
@@ -392,7 +392,7 @@ export fn crx_sha384_update(s: CrxSha384*, p: uint8*, n: int64) {
   crx_sha512_update((CrxSha512*)s, p, n);
 }
 
-/// Writes 48 bytes to out, then wipes s.
+/// writes 48 bytes to out, then wipes s.
 export fn crx_sha384_final(s: CrxSha384*, out: uint8*) {
   var full: uint8[64];
   crx_sha512_final((CrxSha512*)s, &full[0]);

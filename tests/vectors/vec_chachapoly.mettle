@@ -1,4 +1,4 @@
-// Generated from libsodium (and Python for SHA-1 and HKDF). Do not edit.
+// generated from libsodium (and Python for SHA-1 and HKDF). do not edit.
 
 export const VEC_CHACHAPOLY_N: int32 = 300;
 export var VEC_CHACHAPOLY: string[300] = [

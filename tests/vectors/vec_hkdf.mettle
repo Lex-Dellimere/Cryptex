@@ -1,4 +1,4 @@
-// Generated from libsodium (and Python for SHA-1 and HKDF). Do not edit.
+// generated from libsodium (and Python for SHA-1 and HKDF). do not edit.
 
 export const VEC_HKDF_N: int32 = 150;
 export var VEC_HKDF: string[150] = [

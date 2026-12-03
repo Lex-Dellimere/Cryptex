@@ -1,4 +1,4 @@
-// Re-exports every cryptex module; helpers named crx_* are internal.
+// re-exports every cryptex module, helpers named crx_* are internal.
 
 import "cryptex/core/status";
 import "cryptex/core/types";

@@ -17,7 +17,7 @@ fn main() -> int32 {
     tc_hex_eq(label + " public", &pk.b[0], 32, tc_field(row, 1));
     tc_rc(label + " shared rc", cr_x25519_shared(&sh, &sk, &peer), CR_OK);
     tc_hex_eq(label + " shared", &sh.b[0], 32, tc_field(row, 3));
-    // The top bit of the peer's u-coordinate is ignored (RFC 7748 5).
+    // the top bit of the peer's u-coordinate is ignored (RFC 7748 5).
     peer.b[31] = peer.b[31] ^ 128;
     var sh2: CrX25519Shared;
     tc_rc(label + " top-bit shared rc", cr_x25519_shared(&sh2, &sk, &peer), CR_OK);

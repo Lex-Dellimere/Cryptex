@@ -93,7 +93,7 @@ fn vector_rows() {
     );
     tc_ok("row {r}: in-place plaintext", plen == mlen && cr_equal(&pt[0], &msg[0], mlen));
 
-    // One flipped bit in the tag, the ciphertext, the ad or the nonce.
+    // one flipped bit in the tag, the ciphertext, the ad or the nonce.
     var bit: uint8 = (uint8)(1 << (r % 8));
     var k: int32 = 0;
     while (k < 4) {
@@ -273,7 +273,7 @@ fn arguments() {
   );
   tc_ok("space: no length", clen == 0);
 
-  // At the RFC 8439 limit of 2^38-64 bytes the error is CR_E_SPACE; one more byte is CR_E_ARG.
+  // at the RFC 8439 limit of 2^38-64 bytes the error is CR_E_SPACE, one more byte is CR_E_ARG.
   clen = 99;
   tc_rc(
     "limit: at the limit",

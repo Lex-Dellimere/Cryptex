@@ -1,4 +1,4 @@
-// AArch64 stand-ins for the x86-64 base 2^64 Poly1305 core; crx_poly1305_x64 returns 0.
+// AArch64 stand-ins for the x86-64 base 2^64 Poly1305 core, crx_poly1305_x64 returns 0.
 
 export fn crx_poly1305_x64() -> uint32 {
   return 0;

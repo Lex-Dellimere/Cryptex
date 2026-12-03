@@ -1,4 +1,4 @@
-// Tokens and codes: format, alphabet, distribution, normalization, errors, bits and hashing.
+// tokens and codes: format, alphabet, distribution, normalization, errors, bits and hashing.
 import "std/conv";
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -18,7 +18,7 @@ fn in_set(c: uint8, a: string) -> bool {
   return false;
 }
 
-// Generates one token and checks its shape; returns its text (a view of buf).
+// generates one token and checks its shape, returns its text (a view of buf).
 fn shape(
   buf: uint8*,
   label: string,
@@ -50,8 +50,8 @@ fn shape(
   return tok;
 }
 
-// Generates tokens until at least `want` random characters exist.
-// Every character of the alphabet must appear.
+// generates tokens until at least `want` random characters exist.
+// every character of the alphabet must appear.
 fn coverage(label: string, alpha: int32, aset: string, nchars: int64, want: int64) {
   var seen: int32[256];
   var total: int64 = 0;
@@ -88,7 +88,7 @@ fn new_rc(label: string, prefix: string, alpha: int32, nchars: int64, cap: int64
   tc_ok(label + " no length", n == 0);
 }
 
-// Do the first n bytes of p spell s (and is n its length)?
+// do the first n bytes of p spell s (and is n its length)?
 fn bytes_are(p: uint8*, n: int64, s: string) -> bool {
   if (n != (int64)s.length) { return false; }
   var i: int64 = 0;
@@ -99,7 +99,7 @@ fn bytes_are(p: uint8*, n: int64, s: string) -> bool {
   return true;
 }
 
-// Checks a code's length, a '-' at every (group+1)-th position, alphabet bytes elsewhere, a nul.
+// checks a code's length, a '-' at every (group+1)-th position, alphabet bytes elsewhere, a nul.
 fn code_shape(label: string, nchars: int64, group: int64, total: int64) {
   var buf: uint8[64];
   var n: int64 = 77;
@@ -132,7 +132,7 @@ fn code_new_rc(label: string, nchars: int64, group: int64, want: int32) {
   tc_ok(label + " no length", n == 0);
 }
 
-// Normalizes input; expects CR_OK and the exact text want.
+// normalizes input, expects CR_OK and the exact text want.
 fn norm_ok(label: string, input: string, want: string) {
   var buf: uint8[64];
   var n: int64 = 77;
@@ -141,8 +141,8 @@ fn norm_ok(label: string, input: string, want: string) {
   tc_ok(label + " nul", buf[n] == 0);
 }
 
-// Normalizes input into a 64-byte buffer filled with 7s.
-// Expects status want, length 0 and the whole buffer wiped.
+// normalizes input into a 64-byte buffer filled with 7s.
+// expects status want, length 0 and the whole buffer wiped.
 fn norm_err(label: string, input: string, cap: int64, want: int32) {
   var buf: uint8[64];
   tc_fill(&buf[0], 64, 7);

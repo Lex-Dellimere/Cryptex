@@ -1,18 +1,18 @@
-// Hex and base64url (RFC 4648 section 5, no padding) encoders and strict decoders.
-// They are constant time in the data.
+// hex and base64url (RFC 4648 section 5, no padding) encoders and strict decoders.
+// they are constant time in the data.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
 
-// Inputs above this are refused, so no size computation can overflow.
+// inputs above this are refused, so no size computation can overflow.
 const CR_ENC_MAX: int64 = 1152921504606846975;
 
-// All-ones if lo <= c <= hi, else 0, by arithmetic only; the small values cannot overflow.
+// all-ones if lo <= c <= hi, else 0, by arithmetic only, the small values cannot overflow.
 fn enc_in(c: int32, lo: int32, hi: int32) -> int32 {
   return ~((c - lo) >> 31) & ((c - hi - 1) >> 31);
 }
 
-// All-ones if x >= k, else 0 (small values).
+// all-ones if x >= k, else 0 (small values).
 fn enc_ge(x: int32, k: int32) -> int32 {
   return ~((x - k) >> 31);
 }
@@ -30,7 +30,7 @@ fn enc_b64_char(x: int32) -> uint8 {
   return (uint8)c;
 }
 
-// Value of hex digit c; *bad gets all-ones OR-ed in when c is not a hex digit.
+// value of hex digit c, *bad gets all-ones OR-ed in when c is not a hex digit.
 fn enc_hex_val(c: int32, bad: int32*) -> int32 {
   var d: int32 = enc_in(c, 48, 57);
   var l: int32 = enc_in(c, 97, 102);
@@ -39,7 +39,7 @@ fn enc_hex_val(c: int32, bad: int32*) -> int32 {
   return (d & (c - 48)) | (l & (c - 87)) | (u & (c - 55));
 }
 
-// Value of base64url character c; *bad gets all-ones OR-ed in when c is outside the alphabet.
+// value of base64url character c, *bad gets all-ones OR-ed in when c is outside the alphabet.
 fn enc_b64_val(c: int32, bad: int32*) -> int32 {
   var up: int32 = enc_in(c, 65, 90);
   var lo: int32 = enc_in(c, 97, 122);
@@ -50,23 +50,22 @@ fn enc_b64_val(c: int32, bad: int32*) -> int32 {
   return (up & (c - 65)) | (lo & (c - 71)) | (dg & (c + 4)) | (mi & 62) | (un & 63);
 }
 
-/// Capacity cr_hex_encode needs for n bytes: 2n + 1 (the nul).
-/// Returns -1 for a negative or very large n.
+/// capacity cr_hex_encode needs for n bytes: 2n + 1 (the nul).
+/// returns -1 for a negative or very large n.
 export fn cr_hex_encoded_cap(n: int64) -> int64 {
   if (n < 0 || n > CR_ENC_MAX) { return -1; }
   return n * 2 + 1;
 }
 
-/// Capacity cr_base64url_encode needs for n bytes, nul included: (4n + 2) / 3 + 1.
-/// Returns -1 for a negative or very large n.
+/// capacity cr_base64url_encode needs for n bytes, nul included: (4n + 2) / 3 + 1.
+/// returns -1 for a negative or very large n.
 export fn cr_base64url_encoded_cap(n: int64) -> int64 {
   if (n < 0 || n > CR_ENC_MAX) { return -1; }
   return (n * 4 + 2) / 3 + 1;
 }
 
-/// Encodes n bytes as lowercase hex followed by a nul; *out_len excludes the nul.
-/// returns: CR_OK; CR_E_ARG;
-/// CR_E_SPACE if out_cap is too small (nothing written); *out_len is 0 on error
+/// encodes n bytes as lowercase hex plus a nul, *out_len excludes the nul and is 0 on error.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE if out_cap is too small
 export fn cr_hex_encode(
   out: uint8*,
   out_cap: int64,
@@ -90,9 +89,8 @@ export fn cr_hex_encode(
   return CR_OK;
 }
 
-/// Decodes hex of either case strictly: an even number of digits, no whitespace or trailing nul.
-/// returns: CR_OK with *out_len = n / 2; CR_E_DECODE; CR_E_SPACE if out_cap < n / 2; CR_E_ARG.
-/// On error *out_len is 0 and out is wiped
+/// decodes hex of either case strictly: an even number of digits, no whitespace or trailing nul.
+/// returns: CR_OK with *out_len = n / 2, CR_E_DECODE, CR_E_SPACE, CR_E_ARG, on error out is wiped
 export fn cr_hex_decode(
   out: uint8*,
   out_cap: int64,
@@ -130,9 +128,8 @@ export fn cr_hex_decode(
   return CR_OK;
 }
 
-/// Encodes n bytes as unpadded base64url followed by a nul; *out_len excludes the nul.
-/// returns: CR_OK; CR_E_ARG;
-/// CR_E_SPACE if out_cap is too small (nothing written); *out_len is 0 on error
+/// encodes n bytes as unpadded base64url plus a nul, *out_len excludes the nul and is 0 on error.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE if out_cap is too small
 export fn cr_base64url_encode(
   out: uint8*,
   out_cap: int64,
@@ -174,10 +171,8 @@ export fn cr_base64url_encode(
   return CR_OK;
 }
 
-/// Decodes unpadded base64url strictly: no '=' padding,
-/// no length of the form 4k+1, zero trailing bits.
-/// returns: CR_OK with *out_len = the decoded length; CR_E_DECODE; CR_E_SPACE if out_cap < floor(3n
-/// / 4); CR_E_ARG. On error *out_len is 0 and out is wiped
+/// decodes unpadded base64url strictly: no '=' padding, no length 4k+1, zero trailing bits.
+/// returns: CR_OK with *out_len set, CR_E_DECODE, CR_E_SPACE, CR_E_ARG, out is wiped on error
 export fn cr_base64url_decode(
   out: uint8*,
   out_cap: int64,
@@ -216,7 +211,7 @@ export fn cr_base64url_decode(
     }
     i = i + 1;
   }
-  // The 0, 2 or 4 leftover bits must be zero.
+  // the 0, 2 or 4 leftover bits must be zero.
   var rest: uint32 = acc & (((uint32)1 << (uint32)bits) - 1);
   bad = bad | (int32)rest;
   if (bad != 0) {

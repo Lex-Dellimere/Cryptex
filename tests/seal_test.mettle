@@ -1,4 +1,4 @@
-// Sealed messages (nonce || ciphertext || tag): layout, version byte, round trips, failed opens.
+// sealed messages (nonce || ciphertext || tag): layout, version byte, round trips, failed opens.
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
@@ -34,7 +34,7 @@ fn main() -> int32 {
     CR_E_VERIFY
   );
   tc_ok("A.3.1 other version: wiped", olen == 0 && tc_all_zero(&out[0], 200));
-  // With the version byte set, the same bytes are a different nonce: the tag fails.
+  // with the version byte set, the same bytes are a different nonce: the tag fails.
   sv[0] = (uint8)CR_SEAL_VERSION;
   tc_rc(
     "A.3.1 version patched",
@@ -50,7 +50,7 @@ fn main() -> int32 {
   tc_ok("seal length", blen == mlen + 40);
   tc_rc("open", cr_open(&out[0], 200, &olen, &box[0], blen, &ad[0], 12, &k2), CR_OK);
   tc_ok("round trip", olen == mlen && cr_equal(&out[0], pt.chars, mlen));
-  // Layout: version byte, then the nonce and ciphertext cr_aead_decrypt accepts.
+  // layout: version byte, then the nonce and ciphertext cr_aead_decrypt accepts.
   tc_ok("version byte", box[0] == (uint8)CR_SEAL_VERSION);
   var bn: CrNonce24;
   for i in 0..24 {
@@ -79,14 +79,14 @@ fn main() -> int32 {
   tc_rc("open empty", cr_open(&out[0], 0, &olen, &eb[0], el, 0, 0, &k2), CR_OK);
   tc_ok("empty opened length", olen == 0);
 
-  // Fresh nonce for every seal.
+  // fresh nonce for every seal.
   var box2: uint8[200];
   var blen2: int64 = 0;
   tc_rc("seal again", cr_seal(&box2[0], 200, &blen2, pt.chars, mlen, &ad[0], 12, &k2), CR_OK);
   tc_ok("nonces differ", !cr_equal(&box[0], &box2[0], 24));
   tc_ok("sealed messages differ", !cr_equal(&box[0], &box2[0], blen));
 
-  // Tampering: each gives CR_E_VERIFY, length 0, wiped output.
+  // tampering: each gives CR_E_VERIFY, length 0, wiped output.
   tc_fill(&out[0], 200, 255);
   olen = 99;
   box[3] = box[3] ^ 1;

@@ -1,4 +1,4 @@
-// Measures MB/s on 16384-byte messages, microseconds per public-key call and ms for Argon2id.
+// measures MB/s on 16384-byte messages, microseconds per public-key call and ms for Argon2id.
 
 import "std/io";
 import "std/time";

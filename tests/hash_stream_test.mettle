@@ -1,4 +1,4 @@
-// Streaming SHA-256, SHA-512 and BLAKE2b against the libsodium vectors in vec_hash and vec_blake2b.
+// streaming SHA-256, SHA-512 and BLAKE2b against the libsodium vectors in vec_hash and vec_blake2b.
 import "cryptex/cryptex";
 import "tcheck";
 import "vectors/vec_hash";

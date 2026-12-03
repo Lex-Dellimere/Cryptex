@@ -1,7 +1,5 @@
-// AES-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at run time; constant time.
-// Instructions the Mettle assembler lacks are db bytes from GNU as.
-// Ported from BearSSL (aes_x86ni.c, aes_x86ni_ctr.c, ghash_pclmul.c), Copyright (c) 2016 Thomas
-// Pornin, MIT license; see NOTICE.
+// AES-GCM on x86-64 with AES-NI and PCLMULQDQ, chosen at run time, constant time.
+// ported from BearSSL (aes_x86ni*.c, ghash_pclmul.c), (c) 2016 Thomas Pornin, MIT, see NOTICE.
 
 /// 1 if this CPU has AES-NI, PCLMULQDQ and SSSE3, else 0.
 @naked export fn crx_aes_hw_available() -> uint32 {
@@ -19,7 +17,7 @@
   }
 }
 
-/// Encryption key schedule; rk needs 240 bytes.
+/// encryption key schedule, rk needs 240 bytes.
 /// returns: the rounds (10 or 14), or 0 for a keylen other than 16 or 32 with rk untouched.
 @naked export fn crx_aes_hw_expand(rk: uint8*, key: uint8*, keylen: int64) -> uint32 {
   asm {
@@ -368,7 +366,7 @@
   }
 }
 
-// CTR over whole blocks, four per pass; blk is 12 IV bytes then a big-endian counter mod 2^32.
+// CTR over whole blocks, four per pass, blk is 12 IV bytes then a big-endian counter mod 2^32.
 @naked fn crx_aes_hw_ctr_blocks(
   rk: uint8*,
   rounds: uint32,
@@ -619,7 +617,7 @@ export fn crx_aes_hw_ctr_xor(
   return next;
 }
 
-// GHASH over whole 16-byte blocks, four per pass with h, h^2, h^3, h^4; len is a multiple of 16.
+// GHASH over whole 16-byte blocks, four per pass with h, h^2, h^3, h^4, len is a multiple of 16.
 @naked fn crx_ghash_hw_blocks(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   asm {
     test rcx, rcx
@@ -1054,7 +1052,7 @@ export fn crx_aes_hw_ctr_xor(
   }
 }
 
-/// Same contract as crx_ghash_ctmul64.
+/// same contract as crx_ghash_ctmul64.
 export fn crx_ghash_hw(y: uint8*, h: uint8*, data: uint8*, len: int64) {
   var tmp: uint8[16];
   var full: int64 = (len >> 4) << 4;

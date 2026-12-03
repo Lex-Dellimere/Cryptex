@@ -1,4 +1,4 @@
-// Generated from NIST CAVP 186-4 KeyPair.rsp [P-256]. Do not edit.
+// generated from NIST CAVP 186-4 KeyPair.rsp [P-256]. do not edit.
 
 export const VEC_CAVP_KEYPAIR_256_N: int32 = 10;
 export var VEC_CAVP_KEYPAIR_256: string[10] = [

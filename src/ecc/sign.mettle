@@ -1,4 +1,4 @@
-// Ed25519 signatures (RFC 8032 section 5.1), detached; the secret key is seed then public key.
+// Ed25519 signatures (RFC 8032 section 5.1), detached, the secret key is seed then public key.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -12,8 +12,8 @@ fn cr_sign_ptr(p: uint8*, n: int64) -> uint8* {
   return p;
 }
 
-/// Generates a random Ed25519 key pair; wipe sk when done.
-/// Returns CR_E_INTERNAL if the random source fails.
+/// generates a random Ed25519 key pair, wipe sk when done.
+/// returns CR_E_INTERNAL if the random source fails.
 export fn cr_ed25519_keypair(pk: CrEd25519Public*, sk: CrEd25519Secret*) -> int32 {
   if (pk == 0 || sk == 0) { return CR_E_ARG; }
   var seed: uint8[32];
@@ -26,8 +26,8 @@ export fn cr_ed25519_keypair(pk: CrEd25519Public*, sk: CrEd25519Secret*) -> int3
   return CR_OK;
 }
 
-/// Derives the Ed25519 key pair of a 32-byte seed; wipe seed and sk when done.
-/// Returns CR_E_ARG on a null pointer.
+/// derives the Ed25519 key pair of a 32-byte seed, wipe seed and sk when done.
+/// returns CR_E_ARG on a null pointer.
 export fn cr_ed25519_seed_keypair(
   pk: CrEd25519Public*,
   sk: CrEd25519Secret*,
@@ -38,8 +38,8 @@ export fn cr_ed25519_seed_keypair(
   return CR_OK;
 }
 
-/// Signs n bytes of msg (msg may be null when n is 0) into a detached 64-byte signature.
-/// Returns CR_E_ARG on bad arguments and zeroes sig.
+/// signs n bytes of msg (msg may be null when n is 0) into a detached 64-byte signature.
+/// returns CR_E_ARG on bad arguments and zeroes sig.
 export fn cr_ed25519_sign(
   sig: CrEd25519Sig*,
   msg: uint8*,
@@ -53,9 +53,8 @@ export fn cr_ed25519_sign(
   return CR_OK;
 }
 
-/// Verifies a detached Ed25519 signature.
-/// It rejects a non-canonical S and non-canonical or small-order keys and R.
-/// Returns false on any argument error.
+/// verifies a detached Ed25519 signature, rejects a non-canonical S and weak keys and R.
+/// returns false on any argument error.
 export fn cr_ed25519_verify(
   sig: CrEd25519Sig*,
   msg: uint8*,

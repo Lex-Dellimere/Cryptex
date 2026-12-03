@@ -1,4 +1,4 @@
-// Generated from NIST CAVP KAS_ECC_CDH_PrimitiveTest.txt [P-256]. Do not edit.
+// generated from NIST CAVP KAS_ECC_CDH_PrimitiveTest.txt [P-256]. do not edit.
 
 export const VEC_CAVP_ECDH_256_N: int32 = 25;
 export var VEC_CAVP_ECDH_256: string[25] = [

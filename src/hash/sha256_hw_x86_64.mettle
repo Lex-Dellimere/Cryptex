@@ -1,8 +1,5 @@
-// SHA-256 compression with x86-64 SHA-NI, chosen at run time; sha2.mettle has the portable code.
-// Ported from the public-domain SHA-Intrinsics code by Jeffrey Walton (sha256-x86.c, after
-// Intel's sample by Sean Gulley).
-// The Mettle assembler lacks SHA, pshufb, pshufd, palignr and pblendw, so those are db bytes.
-// No branch or address depends on the data, so this path is constant time.
+// SHA-256 compression with x86-64 SHA-NI chosen at run time, constant time, SHA ops as db bytes.
+// ported from Jeffrey Walton's public-domain SHA-Intrinsics (after Sean Gulley's Intel sample).
 
 /// 1 if this CPU has SHA-NI, SSSE3 and SSE4.1, else 0.
 @naked export fn crx_sha256_hw_available() -> uint32 {
@@ -28,8 +25,8 @@
   }
 }
 
-/// Compresses nblocks 64-byte blocks into the 8-word state h; k holds the 64 round constants.
-/// Requires crx_sha256_hw_available() == 1.
+/// compresses nblocks 64-byte blocks into the 8-word state h, k holds the 64 round constants.
+/// requires crx_sha256_hw_available() == 1.
 @naked export fn crx_sha256_hw_blocks(h: uint32*, data: uint8*, nblocks: int64, k: uint32*) {
   asm {
     test rdx, rdx

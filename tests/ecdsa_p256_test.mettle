@@ -1,9 +1,7 @@
 // ECDSA P-256 (FIPS 186-5, SEC 1, RFC 6979): CAVP, Wycheproof, round trips, tampering, strict DER.
 
-// Rows are hex fields joined by '|'.
-// A cavp row is hash | msg | public key | sig (DER) | v-or-i, with hash 256, 384 or 512.
-// A wp row is hash | public key | msg | sig (DER) | v-or-i, the key before the message.
-// verify is true exactly for "v".
+// rows are hex fields joined by '|', a cavp row is hash | msg | key | sig (DER) | v-or-i, a wp row
+// has key before msg. verify is true exactly for "v", hash is 256, 384 or 512.
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
@@ -103,7 +101,7 @@ fn rfc6979() {
       label + " verifies",
       cr_p256_ecdsa_verify(&sig[0], sl, msgs[i].chars, (int64)msgs[i].length, hashes[i], &pk[0], 65)
     );
-    // The same signature, with exactly the capacity it needs.
+    // the same signature, with exactly the capacity it needs.
     var again: uint8[72];
     var sl2: int64 = 0;
     tc_rc(
@@ -133,7 +131,7 @@ fn flip_msg(m: uint8*, n: int64, bit: int64) {
   m[bit >> 3] = m[bit >> 3] ^ (uint8)(1 << (int32)(bit & 7));
 }
 
-// Random keys, all three hashes, empty and long messages, then tampering.
+// random keys, all three hashes, empty and long messages, then tampering.
 fn round_trips() {
   var hs: int32[3] = [CR_HASH_SHA256, CR_HASH_SHA384, CR_HASH_SHA512];
   var long_msg: uint8[300];
@@ -155,7 +153,7 @@ fn round_trips() {
       tc_ok(l2 + " length", sl >= 8 && sl <= CR_P256_ECDSA_SIG_MAX);
       tc_ok(l2 + " verifies", cr_p256_ecdsa_verify(&sig[0], sl, &msg[0], ml, h, &pk[0], 65));
 
-      // Deterministic.
+      // deterministic.
       var sig2: uint8[72];
       var sl2: int64 = 0;
       cr_p256_ecdsa_sign(&sig2[0], 72, &sl2, &msg[0], ml, h, &sk);
@@ -235,7 +233,7 @@ fn der_from_raw(out: uint8*, r: uint8*, s: uint8*) -> int64 {
   return dl;
 }
 
-// Signatures that must or must not be accepted.
+// signatures that must or must not be accepted.
 fn signature_forms() {
   var sk: CrP256Secret;
   var pk: uint8[65];
@@ -266,7 +264,7 @@ fn signature_forms() {
     s[i] = raw[32 + i];
   }
 
-  // The high-s twin (r, n minus s) is also a valid ECDSA signature.
+  // the high-s twin (r, n minus s) is also a valid ECDSA signature.
   var s2: uint8[32];
   var tw: uint8[80];
   order_minus(&s2[0], &s[0]);
@@ -310,7 +308,7 @@ fn signature_forms() {
     !cr_p256_ecdsa_verify(&t[0], sl + 1, &msg[0], 5, CR_HASH_SHA256, &pk[0], 65)
   );
 
-  // An extra leading zero in the integer r (not minimal).
+  // an extra leading zero in the integer r (not minimal).
   t[0] = 0x30;
   t[1] = (uint8)(sl - 2 + 1);
   t[2] = 0x02;
@@ -386,7 +384,7 @@ fn signature_forms() {
   cr_wipe(&sk.b[0], 32);
 }
 
-// Public keys that must be refused.
+// public keys that must be refused.
 fn key_forms() {
   var sk: CrP256Secret;
   var pk: uint8[70];
@@ -514,7 +512,7 @@ fn argument_errors() {
     !cr_p256_ecdsa_verify(&sig[0], -1, &msg[0], 1, CR_HASH_SHA256, &pk[0], 65)
   );
 
-  // Capacity: nothing is written below the DER length.
+  // capacity: nothing is written below the DER length.
   var dl: int64 = 0;
   tc_rc(
     "sign for length",
@@ -608,7 +606,7 @@ fn der_routines() {
       }
     }
   }
-  // Small values give the shortest raw form, padded to equal lengths.
+  // small values give the shortest raw form, padded to equal lengths.
   var small: uint8[80];
   small[0] = 0x30;
   small[1] = 0x07;

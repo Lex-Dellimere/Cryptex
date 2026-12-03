@@ -1,4 +1,4 @@
-// Linux AArch64 system call numbers and memory-region hooks.
+// linux AArch64 system call numbers and memory-region hooks.
 
 export const CRX_SYS_GETRANDOM: int64 = 278;
 export const CRX_SYS_MMAP: int64 = 222;

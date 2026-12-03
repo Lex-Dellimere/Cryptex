@@ -1,4 +1,4 @@
-// SHA-NI SHA-256 against the portable compression. Skipped when the CPU lacks SHA-NI.
+// SHA-NI SHA-256 against the portable compression. skipped when the CPU lacks SHA-NI.
 import "cryptex/hash/sha2";
 import "cryptex/core/util";
 import "tcheck";

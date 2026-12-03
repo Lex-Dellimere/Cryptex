@@ -1,4 +1,4 @@
-// MD5 (RFC 1321) behind cr_md5, kept for RFC 9562 version 3 UUIDs; broken for collisions.
+// MD5 (RFC 1321) behind cr_md5, kept for RFC 9562 version 3 UUIDs, broken for collisions.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -50,7 +50,7 @@ fn crx_md5_store64le(p: uint8*, v: uint64) {
   crx_md5_store32le(&p[4], (uint32)(v >> 32));
 }
 
-// One 64-byte block: the four rounds of RFC 1321 section 3.4.
+// one 64-byte block: the four rounds of RFC 1321 section 3.4.
 fn crx_md5_block(s: CrxMd5*, blk: uint8*) {
   var x: uint32[16];
   for i in 0..16 {
@@ -154,7 +154,7 @@ export fn crx_md5_update(s: CrxMd5*, p: uint8*, n: int64) {
   }
 }
 
-/// Writes 16 bytes to out, then wipes s.
+/// writes 16 bytes to out, then wipes s.
 export fn crx_md5_final(s: CrxMd5*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var i: int64 = s->buflen;

@@ -1,4 +1,4 @@
-// Build file for a minimal dependent of cryptex.
+// build file for a minimal dependent of cryptex.
 import "mbuild/api";
 
 fn project() {

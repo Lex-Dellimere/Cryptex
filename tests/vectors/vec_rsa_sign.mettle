@@ -1,4 +1,5 @@
-// Generated from NIST CAVP SigGen15_186-3 (keys, PKCS#1 v1.5 signatures) and RFC 8017 PSS with fixed salts, all checked with OpenSSL. Do not edit.
+// generated from NIST CAVP SigGen15_186-3 (keys,
+// PKCS#1 v1.5 signatures) and RFC 8017 PSS with fixed salts, all checked with OpenSSL. do not edit.
 
 export const VEC_RSA_SIGN_N: int32 = 120;
 export var VEC_RSA_SIGN: string[120] = [

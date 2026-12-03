@@ -1,18 +1,16 @@
-// NIST P-256 (secp256r1) key pairs and ECDH per FIPS 186-5 and SEC 1.
-// Constant time in the secret scalar.
-// Ported from BearSSL (ec_p256_m31.c, ec_secp256r1.c), Copyright (c) 2017
-// Thomas Pornin, MIT license; see NOTICE.
+// NIST P-256 (secp256r1) key pairs and ECDH per FIPS 186-5 and SEC 1, constant time in the scalar.
+// ported from BearSSL (ec_p256_m31.c, ec_secp256r1.c), (c) 2017 Thomas Pornin, MIT, see NOTICE.
 
 import "cryptex/core/status";
 import "cryptex/core/types";
 import "cryptex/core/util";
 import "cryptex/ecc/i31";
 
-/// Size in bytes of a P-256 public key, the uncompressed point 0x04 || X || Y.
+/// size in bytes of a P-256 public key, the uncompressed point 0x04 || X || Y.
 export const CR_P256_PUBLIC_BYTES: int64 = 65;
 
 /// A P-256 secret key: the scalar d as 32 big-endian bytes, 1 <= d <= n-1.
-/// Wipe it with cr_wipe when done.
+/// wipe it with cr_wipe when done.
 export struct CrP256Secret {
   b: uint8[32];
 }
@@ -20,13 +18,13 @@ export struct CrP256Secret {
 const CRX_P256_M30: uint32 = 0x3FFFFFFF;
 const CRX_P256_M30W: uint64 = 0x3FFFFFFF;
 
-// Base field modulus p = 2^256 - 2^224 + 2^192 + 2^96 - 1, in 30-bit limbs.
+// base field modulus p = 2^256 - 2^224 + 2^192 + 2^96 - 1, in 30-bit limbs.
 var g_crx_p256_f: uint32[9] = [
   0x3FFFFFFF, 0x3FFFFFFF, 0x3FFFFFFF, 0x0000003F, 0x00000000,
   0x00000000, 0x00001000, 0x3FFFC000, 0x0000FFFF
 ];
 
-// The b coefficient of the curve equation y^2 = x^3 - 3x + b, in 30-bit limbs.
+// the b coefficient of the curve equation y^2 = x^3 - 3x + b, in 30-bit limbs.
 var g_crx_p256_b: uint32[9] = [
   0x27D2604B, 0x2F38F0F8, 0x053B0F63, 0x0741AC33, 0x1886BC65,
   0x2EF555DA, 0x293E7B3E, 0x0D762A8E, 0x00005AC6
@@ -39,7 +37,7 @@ var g_crx_p256_n: uint8[32] = [
   0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x51
 ];
 
-// Precomputed k * G for k = 1 to 15: X and Y as nine 30-bit limbs each, so entry k
+// precomputed k * G for k = 1 to 15: X and Y as nine 30-bit limbs each, so entry k
 // starts at 18 * (k - 1).
 var g_crx_p256_gwin: uint32[270] = [
   0x1898C296, 0x1284E517, 0x1EB33A0F, 0x00DF604B, 0x2440F277,
@@ -104,7 +102,7 @@ var g_crx_p256_gwin: uint32[270] = [
   0x1653947E, 0x22D1F4E6, 0x0FB8D64B, 0x0000B5B9
 ];
 
-/// Writes n as 32 big-endian bytes.
+/// writes n as 32 big-endian bytes.
 export fn crx_p256_order(out: uint8*) {
   for i in 0..32 {
     out[i] = g_crx_p256_n[i];
@@ -127,8 +125,8 @@ export fn crx_p256_order(out: uint8*) {
   cr_wipe((uint8*)p, n * 8);
 }
 
-// Converts big-endian bytes to 30-bit little-endian words.
-// The final partial word is returned, not stored.
+// converts big-endian bytes to 30-bit little-endian words.
+// the final partial word is returned, not stored.
 fn crx_p256_be8_to_le30(dst: uint32*, src: uint8*, len: int64) -> uint32 {
   var acc: uint32 = 0;
   var acc_len: int32 = 0;
@@ -150,7 +148,7 @@ fn crx_p256_be8_to_le30(dst: uint32*, src: uint8*, len: int64) -> uint32 {
   return acc;
 }
 
-// Converts 30-bit little-endian words to big-endian bytes; all len bytes are written.
+// converts 30-bit little-endian words to big-endian bytes, all len bytes are written.
 fn crx_p256_le30_to_be8(dst: uint8*, len: int64, src: uint32*) {
   var acc: uint32 = 0;
   var acc_len: int32 = 0;
@@ -172,7 +170,7 @@ fn crx_p256_le30_to_be8(dst: uint8*, len: int64, src: uint32*) {
   }
 }
 
-// Multiplies two nine-word integers (up to 2^270 - 1) into 18 words; nine products
+// multiplies two nine-word integers (up to 2^270 - 1) into 18 words, nine products
 // plus a carry of at most 9663676406 fit 64 bits.
 fn crx_p256_mul9(d: uint32*, a: uint32*, b: uint32*) {
   var t: uint64[17];
@@ -268,7 +266,7 @@ fn crx_p256_mul9(d: uint32*, a: uint32*, b: uint32*) {
   crx_p256_wipe64(&t[0], 17);
 }
 
-// Squares nine 30-bit words into 18 words.
+// squares nine 30-bit words into 18 words.
 fn crx_p256_square9(d: uint32*, a: uint32*) {
   var t: uint64[17];
   t[0] = (uint64)a[0] * (uint64)a[0];
@@ -279,37 +277,37 @@ fn crx_p256_square9(d: uint32*, a: uint32*) {
     + (uint64)a[1] * (uint64)a[2]) << 1);
   t[4] = (uint64)a[2] * (uint64)a[2]
     + (((uint64)a[0] * (uint64)a[4]
-    + (uint64)a[1] * (uint64)a[3]) << 1);
+        + (uint64)a[1] * (uint64)a[3]) << 1);
   t[5] = (((uint64)a[0] * (uint64)a[5]
     + (uint64)a[1] * (uint64)a[4]
     + (uint64)a[2] * (uint64)a[3]) << 1);
   t[6] = (uint64)a[3] * (uint64)a[3]
     + (((uint64)a[0] * (uint64)a[6]
-    + (uint64)a[1] * (uint64)a[5]
-    + (uint64)a[2] * (uint64)a[4]) << 1);
+        + (uint64)a[1] * (uint64)a[5]
+        + (uint64)a[2] * (uint64)a[4]) << 1);
   t[7] = (((uint64)a[0] * (uint64)a[7]
     + (uint64)a[1] * (uint64)a[6]
     + (uint64)a[2] * (uint64)a[5]
     + (uint64)a[3] * (uint64)a[4]) << 1);
   t[8] = (uint64)a[4] * (uint64)a[4]
     + (((uint64)a[0] * (uint64)a[8]
-    + (uint64)a[1] * (uint64)a[7]
-    + (uint64)a[2] * (uint64)a[6]
-    + (uint64)a[3] * (uint64)a[5]) << 1);
+        + (uint64)a[1] * (uint64)a[7]
+        + (uint64)a[2] * (uint64)a[6]
+        + (uint64)a[3] * (uint64)a[5]) << 1);
   t[9] = (((uint64)a[1] * (uint64)a[8]
     + (uint64)a[2] * (uint64)a[7]
     + (uint64)a[3] * (uint64)a[6]
     + (uint64)a[4] * (uint64)a[5]) << 1);
   t[10] = (uint64)a[5] * (uint64)a[5]
     + (((uint64)a[2] * (uint64)a[8]
-    + (uint64)a[3] * (uint64)a[7]
-    + (uint64)a[4] * (uint64)a[6]) << 1);
+        + (uint64)a[3] * (uint64)a[7]
+        + (uint64)a[4] * (uint64)a[6]) << 1);
   t[11] = (((uint64)a[3] * (uint64)a[8]
     + (uint64)a[4] * (uint64)a[7]
     + (uint64)a[5] * (uint64)a[6]) << 1);
   t[12] = (uint64)a[6] * (uint64)a[6]
     + (((uint64)a[4] * (uint64)a[8]
-    + (uint64)a[5] * (uint64)a[7]) << 1);
+        + (uint64)a[5] * (uint64)a[7]) << 1);
   t[13] = (((uint64)a[5] * (uint64)a[8]
     + (uint64)a[6] * (uint64)a[7]) << 1);
   t[14] = (uint64)a[7] * (uint64)a[7]
@@ -327,7 +325,7 @@ fn crx_p256_square9(d: uint32*, a: uint32*) {
   crx_p256_wipe64(&t[0], 17);
 }
 
-// Addition in the field; the sources must fit 257 bits, the result is below twice the modulus.
+// addition in the field, the sources must fit 257 bits, the result is below twice the modulus.
 fn crx_p256_add_f(d: uint32*, a: uint32*, b: uint32*) {
   var w: uint32 = 0;
   var cc: uint32 = 0;
@@ -353,9 +351,9 @@ fn crx_p256_add_f(d: uint32*, a: uint32*, b: uint32*) {
   }
 }
 
-// Subtraction in the field; the sources and the result are below twice the modulus.
+// subtraction in the field, the sources and the result are below twice the modulus.
 fn crx_p256_sub_f(d: uint32*, a: uint32*, b: uint32*) {
-  // Computes a - b + 2 * p so that the result is positive.
+  // computes a - b + 2 * p so that the result is positive.
   var w: uint32 = a[0] - b[0] - 0x00002;
   d[0] = w & CRX_P256_M30;
   w = a[1] - b[1] + crx_p256_arsh(w, 30);
@@ -389,9 +387,8 @@ fn crx_p256_sub_f(d: uint32*, a: uint32*, b: uint32*) {
   }
 }
 
-// Reduces an 18-word product t to nine words below twice the modulus. With
-// p = 2^256 - 2^224 + 2^192 + 2^96 - 1, a word x at bit n >= 256 becomes
-// x * 2^(n-32) - x * 2^(n-64) - x * 2^(n-160) + x * 2^(n-256).
+// reduces an 18-word product to nine words below twice p = 2^256 - 2^224 + 2^192 + 2^96 - 1.
+// a word x at bit n >= 256 becomes x * 2^(n-32) - x * 2^(n-64) - x * 2^(n-160) + x * 2^(n-256).
 fn crx_p256_reduce18(d: uint32*, t: uint32*) {
   var s: uint64[18];
   var i: int32 = 0;
@@ -413,7 +410,7 @@ fn crx_p256_reduce18(d: uint32*, t: uint32*) {
     i = i - 1;
   }
 
-  // Signed carry propagation; the result may come out negative.
+  // signed carry propagation, the result may come out negative.
   var cc: uint64 = 0;
   var x: uint64 = 0;
   i = 0;
@@ -424,12 +421,12 @@ fn crx_p256_reduce18(d: uint32*, t: uint32*) {
     i = i + 1;
   }
 
-  // Cut d to 256 bits; cc holds the carry beyond 2^256 (under 24 bits), so 32-bit
+  // cut d to 256 bits, cc holds the carry beyond 2^256 (under 24 bits), so 32-bit
   // operations suffice from here on.
   cc = crx_p256_arshw(x, 16);
   d[8] = d[8] & 0xFFFF;
 
-  // Add cc * (2^224 - 2^192 - 2^96 + 1); if cc is negative the modulus is added
+  // add cc * (2^224 - 2^192 - 2^96 + 1), if cc is negative the modulus is added
   // once, so the result stays below twice the modulus.
   var z: uint32 = (uint32)cc;
   d[3] = d[3] - (z << 6);
@@ -453,7 +450,7 @@ fn crx_p256_reduce18(d: uint32*, t: uint32*) {
   crx_p256_wipe64(&s[0], 18);
 }
 
-// Multiplication in the field; the sources must be below 2p.
+// multiplication in the field, the sources must be below 2p.
 fn crx_p256_mul_f(d: uint32*, a: uint32*, b: uint32*) {
   var t: uint32[18];
   crx_p256_mul9(&t[0], a, b);
@@ -461,7 +458,7 @@ fn crx_p256_mul_f(d: uint32*, a: uint32*, b: uint32*) {
   crx_p256_wipe32(&t[0], 18);
 }
 
-// Squaring in the field; the source must be below 2p.
+// squaring in the field, the source must be below 2p.
 fn crx_p256_square_f(d: uint32*, a: uint32*) {
   var t: uint32[18];
   crx_p256_square9(&t[0], a);
@@ -469,7 +466,7 @@ fn crx_p256_square_f(d: uint32*, a: uint32*) {
   crx_p256_wipe32(&t[0], 18);
 }
 
-// Final reduction of d < 2p: subtracts p and returns 1 if d >= p, else returns 0.
+// final reduction of d < 2p: subtracts p and returns 1 if d >= p, else returns 0.
 fn crx_p256_reduce_final_f(d: uint32*) -> uint32 {
   var t: uint32[9];
   var cc: uint32 = 0;
@@ -487,7 +484,7 @@ fn crx_p256_reduce_final_f(d: uint32*) -> uint32 {
 }
 
 // Jacobian point: X = x / z^2, Y = y / z^3, and z = 0 for infinity.
-// Limbs are 30 bits and values stay below twice the modulus.
+// limbs are 30 bits and values stay below twice the modulus.
 struct CrxP256Jac {
   x: uint32[9];
   y: uint32[9];
@@ -498,14 +495,14 @@ struct CrxP256Jac {
   crx_p256_wipe32(&P->x[0], 27);
 }
 
-// Converts to affine coordinates: infinity becomes all zeros; otherwise z = 1 and x, y < p.
+// converts to affine coordinates: infinity becomes all zeros, otherwise z = 1 and x, y < p.
 fn crx_p256_to_affine(P: CrxP256Jac*) {
   var t1: uint32[9];
   var t2: uint32[9];
   var i: int32 = 0;
 
   // 1/z = z^(p-2), and z = 0 gives 0, so infinity maps to all zeros.
-  // The bits of p - 2 from the top: 32 ones, 31 zeros, 1 one, 96 zeros, 94 ones, 1 zero, 1 one.
+  // the bits of p - 2 from the top: 32 ones, 31 zeros, 1 one, 96 zeros, 94 ones, 1 zero, 1 one.
   i = 0;
   while (i < 9) {
     t1[i] = P->z[i];
@@ -548,10 +545,10 @@ fn crx_p256_to_affine(P: CrxP256Jac*) {
   crx_p256_wipe32(&t2[0], 9);
 }
 
-// Doubles a point; valid for all points including infinity.
+// doubles a point, valid for all points including infinity.
 fn crx_p256_double(Q: CrxP256Jac*) {
   // s = 4 * x * y^2, m = 3 * (x + z^2) * (x - z^2), x' = m^2 - 2 * s,
-  // y' = m * (s - x') - 8 * y^4, z' = 2 * y * z. Valid for infinity (z = 0 gives z' = 0).
+  // y' = m * (s - x') - 8 * y^4, z' = 2 * y * z. valid for infinity (z = 0 gives z' = 0).
   var t1: uint32[9];
   var t2: uint32[9];
   var t3: uint32[9];
@@ -589,10 +586,8 @@ fn crx_p256_double(Q: CrxP256Jac*) {
   crx_p256_wipe32(&t4[0], 9);
 }
 
-// Adds P2 to P1; P1 becomes infinity when P1 = P2 or exactly one is infinity.
-// Returns 0 if the y coordinates are equal or both points are infinity.
-// For nonzero inputs a finite result is correct.
-// An infinite result means P1 + P2 = 0 if the return is 1, or P1 = P2 (double instead) if 0.
+// adds P2 to P1, P1 becomes infinity when P1 = P2 or exactly one is infinity.
+// returns 0 if the y coordinates are equal or both are infinity, infinite result means P1 + P2 = 0.
 fn crx_p256_add(P1: CrxP256Jac*, P2: CrxP256Jac*) -> uint32 {
   // u1 = x1 * z2^2, u2 = x2 * z1^2, s1 = y1 * z2^3, s2 = y2 * z1^3, h = u2 - u1, r = s2 - s1,
   // x3 = r^2 - h^3 - 2 * u1 * h^2, y3 = r * (u1 * h^2 - x3) - s1 * h^3, z3 = h * z1 * z2.
@@ -653,7 +648,7 @@ fn crx_p256_add(P1: CrxP256Jac*, P2: CrxP256Jac*) -> uint32 {
   return ret;
 }
 
-// Adds affine P2 (nonzero, z = 1) to P1 with the result rules of crx_p256_add.
+// adds affine P2 (nonzero, z = 1) to P1 with the result rules of crx_p256_add.
 // P1 = 0 or P1 = P2 gives infinity, and the return is 0 if the y coordinates are equal.
 fn crx_p256_add_mixed(P1: CrxP256Jac*, P2: CrxP256Jac*) -> uint32 {
   // u1 = x1, u2 = x2 * z1^2, s1 = y1, s2 = y2 * z1^3, h = u2 - u1, r = s2 - s1,
@@ -716,8 +711,8 @@ fn crx_p256_add_mixed(P1: CrxP256Jac*, P2: CrxP256Jac*) -> uint32 {
   return ret;
 }
 
-// Decodes the 65-byte point 0x04 || X || Y; infinity is not supported.
-// Returns 1 if the coordinates are below p and the point is on the curve, else 0.
+// decodes the 65-byte point 0x04 || X || Y, infinity is not supported.
+// returns 1 if the coordinates are below p and the point is on the curve, else 0.
 fn crx_p256_decode(P: CrxP256Jac*, src: uint8*, len: int64) -> uint32 {
   var tx: uint32[9];
   var ty: uint32[9];
@@ -728,7 +723,7 @@ fn crx_p256_decode(P: CrxP256Jac*, src: uint8*, len: int64) -> uint32 {
     return 0;
   }
 
-  // Only the uncompressed form 0x04 is accepted; RFC 5480 2.2 forbids hybrid forms.
+  // only the uncompressed form 0x04 is accepted, RFC 5480 2.2 forbids hybrid forms.
   var bad: uint32 = crx_ct_neq((uint32)src[0], 0x04);
 
   tx[8] = crx_p256_be8_to_le30(&tx[0], &src[1], 32);
@@ -763,16 +758,16 @@ fn crx_p256_decode(P: CrxP256Jac*, src: uint8*, len: int64) -> uint32 {
   return crx_ct_eq(bad, 0);
 }
 
-// Encodes a valid affine point (not infinity) as 0x04 || X || Y.
+// encodes a valid affine point (not infinity) as 0x04 || X || Y.
 fn crx_p256_encode(dst: uint8*, P: CrxP256Jac*) {
   dst[0] = 0x04;
   crx_p256_le30_to_be8(&dst[1], 32, &P->x[0]);
   crx_p256_le30_to_be8(&dst[33], 32, &P->y[0]);
 }
 
-// Multiplies a point by x (xlen big-endian bytes, below the order); the base must not be infinity.
+// multiplies a point by x (xlen big-endian bytes, below the order), the base must not be infinity.
 fn crx_p256_mul_pt(P: CrxP256Jac*, x: uint8*, xlen: int64) {
-  // qz is 1 while the accumulator is infinity; 2-bit window over P2 and P3.
+  // qz is 1 while the accumulator is infinity, 2-bit window over P2 and P3.
   var P2: CrxP256Jac = *P;
   crx_p256_double(&P2);
   var P3: CrxP256Jac = *P;
@@ -810,8 +805,8 @@ fn crx_p256_mul_pt(P: CrxP256Jac*, x: uint8*, xlen: int64) {
   crx_p256_wipe_pt(&U);
 }
 
-// Looks up gwin entry idx (1 to 15) in constant time as an affine point with z = 1.
-// Any other idx gives x = y = 0.
+// looks up gwin entry idx (1 to 15) in constant time as an affine point with z = 1.
+// any other idx gives x = y = 0.
 fn crx_p256_lookup_gwin(T: CrxP256Jac*, idx: uint32) {
   var xy: uint32[18];
   var k: uint32 = 0;
@@ -835,9 +830,9 @@ fn crx_p256_lookup_gwin(T: CrxP256Jac*, idx: uint32) {
   crx_p256_wipe32(&xy[0], 18);
 }
 
-// Multiplies the generator by x (xlen big-endian bytes), nonzero and below the order.
+// multiplies the generator by x (xlen big-endian bytes), nonzero and below the order.
 fn crx_p256_mulgen_pt(P: CrxP256Jac*, x: uint8*, xlen: int64) {
-  // qz is 1 while the accumulator is infinity; 4-bit window from a constant affine table.
+  // qz is 1 while the accumulator is infinity, 4-bit window from a constant affine table.
   var Q: CrxP256Jac;
   var T: CrxP256Jac;
   var U: CrxP256Jac;
@@ -870,8 +865,8 @@ fn crx_p256_mulgen_pt(P: CrxP256Jac*, x: uint8*, xlen: int64) {
   crx_p256_wipe_pt(&U);
 }
 
-/// r = x * G as 0x04 || X || Y for x below the order; returns 65.
-/// Constant time in x.
+/// r = x * G as 0x04 || X || Y for x below the order, returns 65.
+/// constant time in x.
 export fn crx_p256_mulgen(r: uint8*, x: uint8*, xlen: int64) -> int64 {
   var P: CrxP256Jac;
   crx_p256_mulgen_pt(&P, x, xlen);
@@ -882,7 +877,7 @@ export fn crx_p256_mulgen(r: uint8*, x: uint8*, xlen: int64) -> int64 {
 }
 
 /// g = x * g in place for a 65-byte point g and a big-endian x below the order.
-/// Returns 1 if g was valid, else 0. Constant time in x.
+/// returns 1 if g was valid, else 0. constant time in x.
 export fn crx_p256_mul(g: uint8*, glen: int64, x: uint8*, xlen: int64) -> uint32 {
   if (glen != 65) {
     return 0;
@@ -896,8 +891,8 @@ export fn crx_p256_mul(g: uint8*, glen: int64, x: uint8*, xlen: int64) -> uint32
   return r;
 }
 
-/// A = x * A + y * B for 65-byte points; a null b means the generator.
-/// Returns 1 on success, 0 if a point is invalid or the sum is infinity. Constant time in x and y.
+/// A = x * A + y * B for 65-byte points, a null b means the generator.
+/// returns 1 on success, 0 if a point is invalid or the sum is infinity. constant time in x and y.
 export fn crx_p256_muladd(
   a: uint8*,
   b: uint8*,
@@ -921,7 +916,7 @@ export fn crx_p256_muladd(
     crx_p256_mul_pt(&Q, y, ylen);
   }
 
-  // The final addition fails if both points are equal.
+  // the final addition fails if both points are equal.
   var t: uint32 = crx_p256_add(&P, &Q);
   crx_p256_reduce_final_f(&P.z[0]);
   var z: uint32 = 0;
@@ -934,7 +929,7 @@ export fn crx_p256_muladd(
   crx_p256_double(&Q);
 
   // z = 1 and t = 0 mean P = Q, so the doubled Q is the result.
-  // z = 1 and t = 1 mean P + Q = 0, an error; with z = 0, P holds the sum.
+  // z = 1 and t = 1 mean P + Q = 0, an error, with z = 0, P holds the sum.
   crx_ct_ccopy(z & crx_ct_not(t), &P.x[0], &Q.x[0], 27);
   crx_p256_to_affine(&P);
   crx_p256_encode(a, &P);
@@ -944,7 +939,7 @@ export fn crx_p256_muladd(
   return r;
 }
 
-// 1 if the 32-byte big-endian scalar d is in [1, n-1]; constant time in d.
+// 1 if the 32-byte big-endian scalar d is in [1, n-1], constant time in d.
 fn crx_p256_scalar_ok(d: uint8*) -> uint32 {
   var borrow: uint32 = 0;
   var any: uint32 = 0;
@@ -961,14 +956,12 @@ fn crx_p256_public(pk: uint8*, d: uint8*) {
   crx_p256_mulgen(pk, d, 32);
 }
 
-/// Generates a P-256 key pair; pk gets the 65-byte point 0x04 || X || Y.
-/// returns: CR_OK; CR_E_ARG; CR_E_SPACE if pk_cap < 65;
-/// CR_E_INTERNAL if the random source fails (sk is wiped)
-/// owns: sk is secret: cr_wipe(&sk.b[0], 32) when done
+/// generates a P-256 key pair, pk gets the 65-byte point 0x04 || X || Y, wipe sk when done.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE if pk_cap < 65, CR_E_INTERNAL if the random source fails
 export fn cr_p256_keypair(pk: uint8*, pk_cap: int64, sk: CrP256Secret*) -> int32 {
   if (pk == 0 || sk == 0 || pk_cap < 0) { return CR_E_ARG; }
   if (pk_cap < 65) { return CR_E_SPACE; }
-  // Rejection sampling: a draw misses [1, n-1] with probability about 2^-32.
+  // rejection sampling: a draw misses [1, n-1] with probability about 2^-32.
   var tries: int32 = 0;
   while (tries < 64) {
     if (cr_random_bytes(&sk->b[0], 32) != CR_OK) {
@@ -985,8 +978,8 @@ export fn cr_p256_keypair(pk: uint8*, pk_cap: int64, sk: CrP256Secret*) -> int32
   return CR_E_INTERNAL;
 }
 
-/// Computes the public key 0x04 || X || Y (65 bytes) of the secret scalar sk.
-/// returns: CR_OK; CR_E_ARG; CR_E_SPACE if pk_cap < 65; CR_E_KEY if sk is not in [1, n-1]
+/// computes the public key 0x04 || X || Y (65 bytes) of the secret scalar sk.
+/// returns: CR_OK, CR_E_ARG, CR_E_SPACE if pk_cap < 65, CR_E_KEY if sk is not in [1, n-1]
 export fn cr_p256_public_from_secret(pk: uint8*, pk_cap: int64, sk: CrP256Secret*) -> int32 {
   if (pk == 0 || sk == 0 || pk_cap < 0) { return CR_E_ARG; }
   if (pk_cap < 65) { return CR_E_SPACE; }
@@ -998,11 +991,8 @@ export fn cr_p256_public_from_secret(pk: uint8*, pk_cap: int64, sk: CrP256Secret
   return CR_OK;
 }
 
-/// Computes the P-256 ECDH shared secret, the 32-byte big-endian X of sk * peer;
-/// feed it to a KDF, never use it as a key.
-/// returns: CR_OK; CR_E_ARG;
-/// CR_E_KEY if peer is not a valid 65-byte point or sk is not in [1, n-1] (shared is wiped)
-/// owns: shared is secret: cr_wipe(&shared.b[0], 32) when done
+/// computes the P-256 ECDH shared secret, the 32-byte big-endian X of sk * peer, feed it to a KDF.
+/// returns: CR_OK, CR_E_ARG, CR_E_KEY if peer or sk is invalid (shared is wiped), shared is secret
 export fn cr_p256_ecdh(
   shared: CrKey32*,
   sk: CrP256Secret*,
@@ -1025,7 +1015,7 @@ export fn cr_p256_ecdh(
   crx_p256_mul_pt(&P, &sk->b[0], 32);
   crx_p256_to_affine(&P);
 
-  // The result cannot be infinity for valid input; refuse it anyway.
+  // the result cannot be infinity for valid input, refuse it anyway.
   var zacc: uint32 = 0;
   var i: int32 = 0;
   while (i < 9) {

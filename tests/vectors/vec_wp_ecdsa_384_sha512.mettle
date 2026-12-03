@@ -1,5 +1,5 @@
-// Generated from Wycheproof d17cc89fa5c8. Do not edit.
-// Skipped (sizes the API does not take): 0.
+// generated from Wycheproof d17cc89fa5c8. do not edit.
+// skipped (sizes the API does not take): 0.
 
 export const VEC_WP_ECDSA_384_SHA512_N: int32 = 542;
 export var VEC_WP_ECDSA_384_SHA512: string[542] = [

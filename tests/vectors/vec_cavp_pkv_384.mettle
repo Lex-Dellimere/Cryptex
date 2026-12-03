@@ -1,4 +1,4 @@
-// Generated from NIST CAVP 186-4 PKV.rsp [P-384]. Do not edit.
+// generated from NIST CAVP 186-4 PKV.rsp [P-384]. do not edit.
 
 export const VEC_CAVP_PKV_384_N: int32 = 12;
 export var VEC_CAVP_PKV_384: string[12] = [

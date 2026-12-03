@@ -7,14 +7,14 @@ import "cryptex/core/util";
 import "cryptex/hash/blake2b";
 import "cryptex/ecc/curve25519";
 
-// The scan touches every byte so its time does not depend on the data.
+// the scan touches every byte so its time does not depend on the data.
 fn cr_kx_is_zero(p: uint8*) -> bool {
   var acc: uint8 = 0;
   for i in 0..32 { acc = acc | p[i]; }
   return acc == 0;
 }
 
-// h = BLAKE2b-512(q || client_pk || server_pk), q = X25519(own_sk, peer_pk); false if q is 0.
+// h = BLAKE2b-512(q || client_pk || server_pk), q = X25519(own_sk, peer_pk), false if q is 0.
 fn cr_kx_derive(
   h: uint8*,
   own_sk: uint8*,
@@ -38,8 +38,8 @@ fn cr_kx_derive(
   return true;
 }
 
-/// Generates a random X25519 key pair for cr_x25519_shared and cr_kx_*.
-/// Returns CR_E_INTERNAL if the random source fails; wipe sk when done.
+/// generates a random X25519 key pair for cr_x25519_shared and cr_kx_*.
+/// returns CR_E_INTERNAL if the random source fails, wipe sk when done.
 export fn cr_x25519_keypair(pk: CrX25519Public*, sk: CrX25519Secret*) -> int32 {
   if (pk == 0 || sk == 0) { return CR_E_ARG; }
   if (cr_random_bytes(&sk->b[0], 32) != CR_OK) {
@@ -50,8 +50,8 @@ export fn cr_x25519_keypair(pk: CrX25519Public*, sk: CrX25519Secret*) -> int32 {
   return CR_OK;
 }
 
-/// Computes the public key X25519(sk, 9) of a secret scalar (clamped per RFC 7748).
-/// Returns CR_E_KEY if the result is zero.
+/// computes the public key X25519(sk, 9) of a secret scalar (clamped per RFC 7748).
+/// returns CR_E_KEY if the result is zero.
 export fn cr_x25519_public_from_secret(pk: CrX25519Public*, sk: CrX25519Secret*) -> int32 {
   if (pk == 0 || sk == 0) { return CR_E_ARG; }
   crx_x25519_base(&pk->b[0], &sk->b[0]);
@@ -62,9 +62,8 @@ export fn cr_x25519_public_from_secret(pk: CrX25519Public*, sk: CrX25519Secret*)
   return CR_OK;
 }
 
-/// Computes the raw X25519 shared point;
-/// feed it with both public keys into a KDF, or use cr_kx_* instead.
-/// Returns CR_E_KEY and wipes out if peer is a low-order point; wipe out when done.
+/// computes the raw X25519 shared point, feed it with both public keys into a KDF or use cr_kx_*.
+/// returns CR_E_KEY and wipes out if peer is a low-order point, wipe out when done.
 export fn cr_x25519_shared(
   out: CrX25519Shared*,
   sk: CrX25519Secret*,
@@ -79,8 +78,8 @@ export fn cr_x25519_shared(
   return CR_OK;
 }
 
-/// Derives the client's session keys: rx decrypts server data, tx encrypts client data.
-/// Returns CR_E_KEY, with rx and tx wiped, if server_pk is unusable; wipe rx and tx when done.
+/// derives the client's session keys: rx decrypts server data, tx encrypts client data.
+/// returns CR_E_KEY, with rx and tx wiped, if server_pk is unusable, wipe rx and tx when done.
 export fn cr_kx_client_session_keys(
   rx: CrKey32*,
   tx: CrKey32*,
@@ -109,9 +108,8 @@ export fn cr_kx_client_session_keys(
   return CR_OK;
 }
 
-/// Derives the server's session keys (server rx is client tx).
-/// Returns CR_E_KEY, with rx and tx wiped, if client_pk is unusable.
-/// Wipe rx and tx when done.
+/// derives the server's session keys (server rx is client tx), wipe rx and tx when done.
+/// returns CR_E_KEY, with rx and tx wiped, if client_pk is unusable.
 export fn cr_kx_server_session_keys(
   rx: CrKey32*,
   tx: CrKey32*,

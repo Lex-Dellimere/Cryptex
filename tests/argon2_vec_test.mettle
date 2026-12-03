@@ -53,7 +53,7 @@ fn check_str(label: string, row: string) {
   tc_rc(label + " from_text", cr_pwhash_from_text(&h, str_from_bytes((cstring)&tb[0], tn)), CR_OK);
   tc_ok(label + " verify", cr_pwhash_verify(&h, &pw[0], pn));
   tc_ok(label + " needs rehash (m=1 MiB)", cr_pwhash_needs_rehash(&h, CR_PW_INTERACTIVE));
-  // One byte of the password changed (or a byte added to an empty one).
+  // one byte of the password changed (or a byte added to an empty one).
   var pw2: uint8[64];
   for i in 0..64 { pw2[i] = pw[i]; }
   var pn2: int64 = pn;
@@ -102,7 +102,7 @@ fn main() -> int32 {
   tc_rc("m=11", crx_argon2id(&b[0], 32, &p[0], 4, &s[0], 16, 1, 11), CR_OK);
   tc_ok("m is hashed", !cr_equal(&a[0], &b[0], 32));
 
-  // Strings that must be refused without doing the work they ask for.
+  // strings that must be refused without doing the work they ask for.
   var bad: CrPwHash;
   var salt22: string = "D8+XijbAQyRuOIIeCX8Jqg";
   var hash43: string = "pjcIIU0d6tcRPN3Sdq0AEMz30AruhJznMkRFonS6Juk";

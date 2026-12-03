@@ -184,7 +184,7 @@ fn ctr_vs_block() {
   }
 }
 
-// Runs one vector row. Every outcome is a check.
+// runs one vector row. every outcome is a check.
 fn gcm_row(label: string, row: string, portable: bool) {
   var key: uint8[32];
   var iv: CrNonce12;
@@ -308,7 +308,7 @@ fn in_place(portable: bool) {
         CR_OK
       );
       tc_ok("{pn} in place decrypt matches len {m}", plen == m && cr_equal(&buf[0], &plain[0], m));
-      // In place decrypt of a forgery wipes the buffer.
+      // in place decrypt of a forgery wipes the buffer.
       i = 0;
       while (i < 200) {
         buf[i] = ref[i];
@@ -329,7 +329,7 @@ fn in_place(portable: bool) {
   }
 }
 
-// One context, many messages, with tamper detection on tag, ciphertext, ad, nonce and key.
+// one context, many messages, with tamper detection on tag, ciphertext, ad, nonce and key.
 fn many_messages(portable: bool) {
   var pn: string = "hw";
   if (portable) { pn = "portable"; }
@@ -437,7 +437,7 @@ fn wiping_and_args(portable: bool) {
   tc_fill(&key[0], 32, 5);
   tc_fill(&msg[0], 32, 6);
 
-  // Not initialized: a zeroed context, and one after a failed init.
+  // not initialized: a zeroed context, and one after a failed init.
   tc_rc(
     "{pn} uninitialized encrypt",
     cr_aes_gcm_encrypt(&ctx, &ct[0], 64, &clen, &msg[0], 16, 0, 0, &iv),
@@ -564,7 +564,7 @@ fn wiping_and_args(portable: bool) {
     cr_aes_gcm_encrypt(&ctx, &ct[0], -1, &clen, &msg[0], 1, 0, 0, &iv),
     CR_E_ARG
   );
-  // The message size limit is checked before any byte is touched.
+  // the message size limit is checked before any byte is touched.
   tc_rc(
     "{pn} encrypt 2^36 - 31 bytes",
     cr_aes_gcm_encrypt(&ctx, &ct[0], 68719476720, &clen, &msg[0], 68719476705, 0, 0, &iv),
@@ -645,7 +645,7 @@ fn wiping_and_args(portable: bool) {
   cr_aes_gcm_wipe(&ctx);
 }
 
-// Random messages on both paths: same output, same plaintext back, forgeries rejected.
+// random messages on both paths: same output, same plaintext back, forgeries rejected.
 fn paths_agree() {
   var cap: int64 = 70100;
   var msg: uint8* = (uint8*)malloc(cap);
@@ -787,7 +787,7 @@ fn paths_agree() {
   free(out);
 }
 
-// Hardware GHASH against the portable one, in one call and split at block boundaries.
+// hardware GHASH against the portable one, in one call and split at block boundaries.
 fn ghash_hw_vs_portable() {
   if (crx_aes_hw_available() != 1) { return; }
   var y0: uint8[16];
@@ -809,7 +809,7 @@ fn ghash_hw_vs_portable() {
     crx_ghash_ctmul64(&y1[0], &h[0], &data[0], len);
     crx_ghash_hw(&y2[0], &h[0], &data[0], len);
     tc_ok("ghash hw length {len}", cr_equal(&y1[0], &y2[0], 16));
-    // Split into two calls, the first a whole number of blocks.
+    // split into two calls, the first a whole number of blocks.
     var cut: int64 = (len / 32) * 16;
     i = 0;
     while (i < 16) {
@@ -821,7 +821,7 @@ fn ghash_hw_vs_portable() {
     tc_ok("ghash hw split at {cut} of {len}", cr_equal(&y1[0], &y2[0], 16));
     len = len + 1;
   }
-// Zero state and key, all-ones data.
+// zero state and key, all-ones data.
   tc_fill(&y0[0], 16, 0);
   tc_fill(&h[0], 16, 0);
   tc_fill(&data[0], 200, 255);

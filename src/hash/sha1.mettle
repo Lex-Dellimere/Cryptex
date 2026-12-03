@@ -1,4 +1,4 @@
-// SHA-1 and HMAC-SHA1 for HOTP and TOTP (RFC 4226, 6238), constant time; broken for collisions.
+// SHA-1 and HMAC-SHA1 for HOTP and TOTP (RFC 4226, 6238), constant time, broken for collisions.
 
 import "cryptex/core/status";
 import "cryptex/core/util";
@@ -121,7 +121,7 @@ export fn crx_sha1_update(s: CrxSha1*, p: uint8*, n: int64) {
   }
 }
 
-/// Writes 20 bytes to out, then wipes s.
+/// writes 20 bytes to out, then wipes s.
 export fn crx_sha1_final(s: CrxSha1*, out: uint8*) {
   var bits: uint64 = s->total << 3;
   var i: int64 = s->buflen;
@@ -147,7 +147,7 @@ export fn crx_sha1_final(s: CrxSha1*, out: uint8*) {
   cr_wipe((uint8*)s, 104);
 }
 
-/// HMAC (RFC 2104); the key may be any length.
+/// HMAC (RFC 2104), the key may be any length.
 export fn crx_hmac_sha1(out20: uint8*, key: uint8*, keylen: int64, msg: uint8*, n: int64) {
   var kb: uint8[64];
   for i in 0..64 {

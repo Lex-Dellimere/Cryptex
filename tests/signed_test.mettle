@@ -1,4 +1,4 @@
-// Signed values against Python hmac vectors, plus key rotation, tampering, expiry and arguments.
+// signed values against Python hmac vectors, plus key rotation, tampering, expiry and arguments.
 import "std/mem";
 import "cryptex/core/status";
 import "cryptex/core/types";
@@ -16,8 +16,8 @@ fn str_eq_buf(buf: uint8*, n: int64, want: string) -> bool {
   return true;
 }
 
-// Signs and compares with the expected "value.SIG" text.
-// Also checks that nothing is written past the reported length.
+// signs and compares with the expected "value.SIG" text.
+// also checks that nothing is written past the reported length.
 fn sign_vec(label: string, key: CrKey32*, purpose: string, value: string, want: string) {
   var buf: uint8[300];
   tc_fill(&buf[0], 300, 90);
@@ -53,7 +53,7 @@ fn verify_fail(label: string, keys: CrKey32*, nkeys: int32, purpose: string, sv:
   tc_ok(label + " key_index -1", ki == -1);
 }
 
-// Signs an expiring value and compares with the expected "value.EXP.SIG".
+// signs an expiring value and compares with the expected "value.EXP.SIG".
 fn until_vec(
   label: string,
   key: CrKey32*,
@@ -141,7 +141,7 @@ fn main() -> int32 {
   tc_rc("null key_index", cr_signed_verify(&v, 0, &keys[0], 1, "remember", v1), CR_OK);
   tc_ok("null key_index value", v == "user:42");
 
-  // The value is a view into the signed string.
+  // the value is a view into the signed string.
   tc_ok("value borrows", (uint64)v.chars == (uint64)v1.chars);
 
   verify_fail("wrong purpose", &keys[0], 1, "unsubscribe", v1);
@@ -208,7 +208,7 @@ fn main() -> int32 {
   verify_fail("empty input", &keys[0], 1, "remember", "");
   verify_fail("no dot", &keys[0], 1, "remember", "MZt-cEiECk1c0XatSohbFe_cNt83pZVS0vJMjEfvuHE");
 
-  // Capacity: exactly vlen + 44 works, one less is CR_E_SPACE.
+  // capacity: exactly vlen + 44 works, one less is CR_E_SPACE.
   var buf: uint8[64];
   var n: int64 = 9;
   tc_fill(&buf[0], 64, 7);
@@ -231,7 +231,7 @@ fn main() -> int32 {
   tc_rc("sign empty purpose", cr_signed_sign(&buf[0], 64, &n, &keys[0], "", "a"), CR_E_ARG);
   tc_ok("sign empty purpose len 0", n == 0);
 
-  // Purpose length: 256 rejected, 255 round-trips.
+  // purpose length: 256 rejected, 255 round-trips.
   var p255: uint8* = (uint8*)malloc(256);
   var p256: uint8* = (uint8*)malloc(257);
   tc_fill(p255, 255, 112);
@@ -272,7 +272,7 @@ fn main() -> int32 {
   tc_ok("verify null keys out", vv == "" && ki == -1);
   tc_rc("verify null out_value", cr_signed_verify(0, &ki, &keys[0], 1, "remember", v1), CR_E_ARG);
 
-  // Eight keys: the last one still matches.
+  // eight keys: the last one still matches.
   var many: CrKey32[8];
   for j in 0..8 {
     tc_fill(&many[j].b[0], 32, 100 + j);
@@ -299,13 +299,13 @@ fn main() -> int32 {
   until_ok("u3 empty value, expires 0, now -1", &keys[0], 1, "confirm-email", u3, -1, "", 0);
   until_err("u2 old key missing", &keys[0], 1, "confirm-email", u2, exp0 - 1, CR_E_VERIFY);
 
-  // Expiry: now == expires and now > expires are both expired.
+  // expiry: now == expires and now > expires are both expired.
   until_err("u1 at expiry", &keys[0], 1, "confirm-email", u1, exp0, CR_E_EXPIRED);
   until_err("u1 after expiry", &keys[0], 1, "confirm-email", u1, exp0 + 100000, CR_E_EXPIRED);
   until_err("u3 expires 0, now 0", &keys[0], 1, "confirm-email", u3, 0, CR_E_EXPIRED);
   until_err("u2 rotated expired", &keys[0], 2, "confirm-email", u2, exp0, CR_E_EXPIRED);
 
-  // The value is a view into the signed string.
+  // the value is a view into the signed string.
   var uv: string = "x";
   tc_rc(
     "until null key_index",
@@ -389,7 +389,7 @@ fn main() -> int32 {
     CR_E_VERIFY
   );
 
-  // Authenticity first: a bad SIG with a past expiry is VERIFY, not EXPIRED.
+  // authenticity first: a bad SIG with a past expiry is VERIFY, not EXPIRED.
   until_err(
     "sig flipped, expired",
     &keys[0],
@@ -488,7 +488,7 @@ fn main() -> int32 {
     "user:42.000000006955b900.Ydc6LsiTOH6fTwvkG-5BBOn7WohtBik3qT7PslEGBEU"
   );
 
-  // Capacity: exactly vlen + 61 works, one less is CR_E_SPACE.
+  // capacity: exactly vlen + 61 works, one less is CR_E_SPACE.
   var ubuf: uint8[96];
   var un: int64 = 9;
   tc_fill(&ubuf[0], 96, 7);
@@ -627,7 +627,7 @@ fn main() -> int32 {
     CR_E_ARG
   );
 
-  // A value containing '.' round-trips; so do large and edge expiries.
+  // A value containing '.' round-trips, so do large and edge expiries.
   var dn: int64 = 0;
   var dbuf: uint8[96];
   tc_rc(
@@ -653,7 +653,7 @@ fn main() -> int32 {
   until_ok("max expiry", &keys[0], 1, "confirm-email", bsv, big - 1, "a", 0);
   until_err("max expiry at limit", &keys[0], 1, "confirm-email", bsv, big, CR_E_EXPIRED);
 
-  // Eight keys: the last one still matches the expiring form.
+  // eight keys: the last one still matches the expiring form.
   var usv8: uint8[96];
   var un8: int64 = 0;
   tc_rc(

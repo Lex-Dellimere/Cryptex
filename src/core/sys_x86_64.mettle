@@ -1,4 +1,4 @@
-// Linux x86-64 system call numbers and memory-region hooks.
+// linux x86-64 system call numbers and memory-region hooks.
 
 export const CRX_SYS_GETRANDOM: int64 = 318;
 export const CRX_SYS_MMAP: int64 = 9;
@@ -6,6 +6,6 @@ export const CRX_SYS_MUNMAP: int64 = 11;
 
 import "std/mem";
 
-/// Registers memory mapped outside the heap with Mettle's memory-safety runtime.
+/// registers memory mapped outside the heap with Mettle's memory-safety runtime.
 export fn crx_region_begin(p: uint8*, n: int64) { memory_region(p, n); }
 export fn crx_region_end(p: uint8*) { memory_region_end(p); }

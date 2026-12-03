@@ -1,4 +1,4 @@
-// Build file for the benchmark.
+// build file for the benchmark.
 import "mbuild/api";
 
 fn project() {

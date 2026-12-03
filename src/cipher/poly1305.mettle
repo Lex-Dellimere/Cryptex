@@ -1,4 +1,4 @@
-// Poly1305 (RFC 8439 2.5), 32-bit donna layout; no branch, index or loop bound depends on secrets.
+// Poly1305 (RFC 8439 2.5), 32-bit donna layout, no branch, index or loop bound depends on secrets.
 
 import "cryptex/core/util";
 import "cryptex/cipher/chacha";
@@ -16,7 +16,7 @@ export struct CrxPoly1305 {
   generic: uint32;
 }
 
-/// Takes a 32-byte one-time key (RFC 8439 2.5).
+/// takes a 32-byte one-time key (RFC 8439 2.5).
 export fn crx_poly1305_init(s: CrxPoly1305*, key: uint8*) {
   s->r[0] = crx_ld32(&key[0]) & (uint32)0x3ffffff;
   s->r[1] = (crx_ld32(&key[3]) >> 2) & (uint32)0x3ffff03;
@@ -112,7 +112,7 @@ fn crx_poly1305_blocks(s: CrxPoly1305*, m: uint8*, n: int64, hibit: uint32) {
   s->h[4] = (uint32)h4;
 }
 
-/// Forces the portable 26-bit limb code for tests; call right after init.
+/// forces the portable 26-bit limb code for tests, call right after init.
 export fn crx_poly1305_use_generic(s: CrxPoly1305*) {
   s->generic = 1;
 }
@@ -141,7 +141,7 @@ export fn crx_poly1305_update(s: CrxPoly1305*, p: uint8*, n: int64) {
   }
 }
 
-/// Writes the 16-byte tag, then wipes s.
+/// writes the 16-byte tag, then wipes s.
 export fn crx_poly1305_final(s: CrxPoly1305*, tag: uint8*) {
   if (s->buflen > 0) {
     s->buf[s->buflen] = 1;
@@ -182,7 +182,7 @@ export fn crx_poly1305_final(s: CrxPoly1305*, tag: uint8*) {
   c = h0 >> 26;
   h0 = h0 & m26;
   h1 = h1 + c;
-  // Constant time select of h or h minus p, using g = h + 5 minus 2^130.
+  // constant time select of h or h minus p, using g = h + 5 minus 2^130.
   var g0: uint32 = h0 + (uint32)5;
   c = g0 >> 26;
   g0 = g0 & m26;

@@ -41,7 +41,7 @@ fn main() -> int32 {
   );
   crx_chacha20_xor(&ct[0], &ct[0], n, &key[0], &nonce[0], 1);
   tc_ok("2.4.2 in place round trip", cr_equal(&ct[0], pt.chars, n));
-  // Zero-length is a no-op.
+  // zero-length is a no-op.
   crx_chacha20_xor(&ct[0], &ct[0], 0, &key[0], &nonce[0], 1);
   tc_ok("zero length untouched", cr_equal(&ct[0], pt.chars, n));
 
@@ -82,7 +82,7 @@ fn main() -> int32 {
   }
   crx_poly1305_final(&st, &tag[0]);
   tc_hex_eq("2.5.2 byte at a time", &tag[0], 16, "a8061dc1305136c6c22b8baf0c0127a9");
-  // Empty message: tag is s.
+  // empty message: tag is s.
   crx_poly1305_init(&st, &pkey[0]);
   crx_poly1305_final(&st, &tag[0]);
   tc_hex_eq("empty message tag = s", &tag[0], 16, "0103808afb0db2fd4abff6af4149f51b");

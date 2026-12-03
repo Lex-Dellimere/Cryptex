@@ -1,4 +1,4 @@
-// Encrypts a value with Cryptex and decrypts it again.
+// encrypts a value with Cryptex and decrypts it again.
 
 import "std/io";
 import "cryptex/cryptex";

@@ -103,7 +103,7 @@ fn check_rfc2202() {
   }
   tc_fill(&msg[0], 50, 205);
   hmac_check("2202 case 4", &key[0], 25, &msg[0], 50, "4c9007f4026250c6bc8414f9bf50c86c2d7235da");
-  // RFC 2202 case 5: the full 20 bytes; the RFC also lists the 96-bit prefix.
+  // RFC 2202 case 5: the full 20 bytes, the RFC also lists the 96-bit prefix.
   tc_fill(&key[0], 20, 12);
   hmac_check(
     "2202 case 5",
@@ -146,14 +146,14 @@ fn check_hotp() {
     tc_rc("hotp rc {i}", cr_hotp(&code, sec.chars, 20, (uint64)i, 6), CR_OK);
     tc_ok("hotp {i}", code == want[i]);
   }
-  // Seven and eight digits are the same truncation, mod 10^d.
+  // seven and eight digits are the same truncation, mod 10^d.
   var c7: uint32 = 0;
   var c8: uint32 = 0;
   tc_rc("hotp 7", cr_hotp(&c7, sec.chars, 20, 0, 7), CR_OK);
   tc_rc("hotp 8", cr_hotp(&c8, sec.chars, 20, 0, 8), CR_OK);
   tc_ok("hotp 7 value", c7 == 4755224);
   tc_ok("hotp 8 value", c8 == 84755224);
-  // Argument errors zero the output.
+  // argument errors zero the output.
   var z: uint32 = 5;
   tc_rc("hotp digits 5", cr_hotp(&z, sec.chars, 20, 0, 5), CR_E_ARG);
   tc_ok("hotp digits 5 out", z == 0);
@@ -194,10 +194,10 @@ fn check_totp() {
 fn check_verify() {
   var sec: string = "12345678901234567890";
   var step: int64 = 77;
-  // Time 59 is step 1: 94287082 (RFC 6238).
+  // time 59 gives step=1: 94287082 (RFC 6238).
   tc_ok("verify exact", cr_totp_verify("94287082", sec.chars, 20, 59, 30, 8, 0, &step));
   tc_ok("verify exact step", step == 1);
-  // The same code, one step later (time 89 is step 2).
+  // the same code, one step later (time 89 gives step=2).
   step = 77;
   tc_ok("verify previous window 1", cr_totp_verify("94287082", sec.chars, 20, 89, 30, 8, 1, &step));
   tc_ok("verify previous step", step == 1);
@@ -207,7 +207,7 @@ fn check_verify() {
     !cr_totp_verify("94287082", sec.chars, 20, 89, 30, 8, 0, &step)
   );
   tc_ok("verify miss step", step == -1);
-  // And one step earlier (time 29 is step 0, the code is for step 1).
+  // and one step earlier (time 29 gives step=0, the code is for step=1).
   step = 77;
   tc_ok("verify next window 1", cr_totp_verify("94287082", sec.chars, 20, 29, 30, 8, 1, &step));
   tc_ok("verify next step", step == 1);
@@ -232,14 +232,14 @@ fn check_verify() {
     "verify leading zero stripped",
     !cr_totp_verify("7081804", sec.chars, 20, 1111111109, 30, 8, 0, &step)
   );
-  // Early in the epoch the window never looks below step 0.
+  // early in the epoch the window never looks below step=0.
   var code: uint32 = 0;
   cr_totp(&code, sec.chars, 20, 0, 30, 6);
   tc_ok(
     "verify at epoch",
     cr_totp_verify("755224", sec.chars, 20, 0, 30, 6, 10, &step) || code != 755224
   );
-  // The 6-digit code for step 1 (time 59) against a window of 10 at time 59.
+  // the 6-digit code for step=1 (time 59) against a window of 10 at time 59.
   var c6: uint32 = 0;
   cr_totp(&c6, sec.chars, 20, 59, 30, 6);
   tc_ok("c6 value", c6 == 287082);
@@ -248,7 +248,7 @@ fn check_verify() {
   tc_ok("verify six digits step", step == 1);
 }
 
-// Encodes `bin` (n bytes) to base32 and checks the text, then decodes it back.
+// encodes `bin` (n bytes) to base32 and checks the text, then decodes it back.
 fn b32_roundtrip(bin: string, want: string) {
   var buf: uint8[64];
   var l: int64 = 99;
@@ -277,14 +277,14 @@ fn check_base32() {
   b32_roundtrip("fooba", "MZXW6YTB");
   b32_roundtrip("foobar", "MZXW6YTBOI");
 
-  // Pasted text: lowercase, spaces and dashes.
+  // pasted text: lowercase, spaces and dashes.
   var out: uint8[32];
   var ol: int64 = 99;
   tc_rc("b32 pasted", cr_totp_secret_from_text(&out[0], 32, &ol, "mzxw 6ytb-oi"), CR_OK);
   tc_ok("b32 pasted len", ol == 6);
   tc_ok("b32 pasted value", mem_equal(&out[0], "foobar".chars, 6));
 
-  // Rejections: out is wiped, *out_len = 0.
+  // rejections: out is wiped, *out_len = 0.
   var rejects: string[8] = [
     "MZXW6YTBOI==", "MZXW6YTB1", "MZ", "MZXW6Y", "MZXW6YTB1O", "M", "MZX", "MZXW6YT\n"
   ];
@@ -299,7 +299,7 @@ fn check_base32() {
   tc_rc("b32 dec space", cr_totp_secret_from_text(&out[0], 5, &ol, "MZXW6YTBOI"), CR_E_SPACE);
   tc_ok("b32 dec space len", ol == 0);
 
-  // Encoding: CR_E_SPACE writes nothing; capacity is (8n+4)/5+1.
+  // encoding: CR_E_SPACE writes nothing, capacity is (8n+4)/5+1.
   var small: uint8[9];
   tc_fill(&small[0], 9, 170);
   tc_rc("b32 enc space", cr_totp_secret_text(&small[0], 9, &ol, "foobar".chars, 6), CR_E_SPACE);
@@ -337,7 +337,7 @@ fn check_uri() {
   tc_ok("uri text", str_from_bytes((cstring)&out[0], l) == want);
   tc_ok("uri nul", out[l] == 0);
 
-  // Exact capacity fits, one less does not and writes nothing.
+  // exact capacity fits, one less does not and writes nothing.
   var tight: uint8[200];
   tc_fill(&tight[0], 200, 170);
   tc_rc(
@@ -375,7 +375,7 @@ fn check_uri() {
       (cstring)&out[0],
       l
     ) ==
-      "otpauth://totp/a.b-c_d~:x%2Fy%26z?secret=AAAA&issuer=a.b-c_d~&algorithm=SHA1&digits=8&period=60"
+    "otpauth://totp/a.b-c_d~:x%2Fy%26z?secret=AAAA&issuer=a.b-c_d~&algorithm=SHA1&digits=8&period=60"
   );
   tc_rc("uri period 1", cr_totp_uri(&out[0], 256, &l, "I", "A", "AAAA", 6, 1), CR_OK);
   tc_ok(

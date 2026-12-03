@@ -5,7 +5,7 @@ import "cryptex/mac/kdf";
 import "tcheck";
 import "vectors/vec_hkdf";
 
-// Checks extract, expand and the one-shot call against known PRK and OKM.
+// checks extract, expand and the one-shot call against known PRK and OKM.
 fn kdf_case(
   label: string,
   salt: uint8*,
@@ -37,7 +37,7 @@ fn kdf_case(
   tc_hex_eq(label + " one-shot okm", &okm[0], outlen, wantokm);
 }
 
-// Parses an unpadded lowercase hex number.
+// parses an unpadded lowercase hex number.
 fn parse_hex_int(s: string) -> int64 {
   var v: int64 = 0;
   var i: int64 = 0;
@@ -119,7 +119,7 @@ fn main() -> int32 {
     "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04",
     "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
   );
-  // Same with null pointers for the empty salt and info.
+  // same with null pointers for the empty salt and info.
   kdf_case(
     "rfc5869 A.3 null",
     0,
@@ -133,7 +133,7 @@ fn main() -> int32 {
     "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
   );
 
-  // Every generated row: salt|ikm|info|outlen (hex)|prk|okm.
+  // every generated row: salt|ikm|info|outlen (hex)|prk|okm.
   for r in 0..VEC_HKDF_N {
     var row: string = VEC_HKDF[r];
     var label: string = "row {r}";

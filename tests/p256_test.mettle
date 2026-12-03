@@ -1,11 +1,7 @@
 // P-256 key pairs and ECDH (FIPS 186-5, SEC 1 v2), point routines, and i31 integers against Python.
 
-// Rows are hex fields joined by '|'.
-// A keypair row is d | Q, and public_from_secret(d) must equal Q.
-// An ecdh row is Q_peer | d | Q_own | Z, with public_from_secret(d) == Q_own, ecdh(d, Q_peer) == Z.
-// A pkv row is Q | v-or-i; ecdh(1, Q) gives CR_OK for "v" and CR_E_KEY for "i".
-// A wp row is d | public | shared | v-or-i; "v" expects CR_OK and the shared secret,
-// "i" expects CR_E_KEY with the shared buffer wiped.
+// rows are hex fields joined by '|': keypair d | Q, ecdh Q_peer | d | Q_own | Z, pkv Q | v-or-i.
+// pkv gives CR_OK for "v" and CR_E_KEY for "i", for a wp "i" row the shared buffer is wiped.
 import "cryptex/cryptex";
 import "cryptex/ecc/p256";
 import "cryptex/ecc/i31";
@@ -106,7 +102,7 @@ fn wycheproof_rows() {
   }
 }
 
-// Fresh key pairs: the public key matches the secret, and two sides agree.
+// fresh key pairs: the public key matches the secret, and two sides agree.
 fn round_trips() {
   var seen: uint8[65];
   var distinct: bool = true;
@@ -154,7 +150,7 @@ fn set_scalar(sk: CrP256Secret*, hex: string) {
   tc_unhex(hex, &sk->b[0], 32);
 }
 
-// Scalars at the edges of [1, n-1].
+// scalars at the edges of [1, n-1].
 fn scalar_edges() {
   var sk: CrP256Secret;
   var pk: uint8[70];
@@ -233,7 +229,7 @@ fn scalar_edges() {
   cr_wipe(&sk3.b[0], 32);
 }
 
-// Peer keys that must be refused, built from the generator.
+// peer keys that must be refused, built from the generator.
 fn peer_edges() {
   var sk: CrP256Secret;
   var g: uint8[70];
@@ -247,7 +243,7 @@ fn peer_edges() {
   );
   tc_rc("generator accepted", cr_p256_ecdh(&z, &sk, &g[0], 65), CR_OK);
 
-  // First byte: compressed, hybrid, infinity and junk forms.
+  // first byte: compressed, hybrid, infinity and junk forms.
   var firsts: uint8[7] = [(uint8)0, (uint8)2, (uint8)3, (uint8)5, (uint8)6, (uint8)7, (uint8)0xFF];
   for i in 0..7 {
     for j in 0..70 { q[j] = g[j]; }
@@ -257,7 +253,7 @@ fn peer_edges() {
     tc_ok("first byte {firsts[i]}: shared wiped", tc_all_zero(&z.b[0], 32));
   }
 
-  // Lengths other than 65, including a null peer of length 0.
+  // lengths other than 65, including a null peer of length 0.
   var lens: int64[8] = [
     (int64)0, (int64)1, (int64)32, (int64)33, (int64)64, (int64)66, (int64)67, (int64)70
   ];
@@ -286,11 +282,11 @@ fn peer_edges() {
     70
   );
   tc_rc("X = p", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
-  // The point (0, 0) is not on the curve.
+  // the point (0, 0) is not on the curve.
   for j in 0..70 { q[j] = 0; }
   q[0] = 4;
   tc_rc("point (0, 0)", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
-  // The generator with one bit of Y flipped is off the curve.
+  // the generator with one bit of Y flipped is off the curve.
   for j in 0..70 { q[j] = g[j]; }
   q[64] = q[64] ^ 1;
   tc_rc("Y with a flipped bit", cr_p256_ecdh(&z, &sk, &q[0], 65), CR_E_KEY);
@@ -401,7 +397,7 @@ fn internal_points() {
   for i in 0..65 { a[i] = p3[i]; }
   tc_ok("muladd (B = G)", crx_p256_muladd(&a[0], &g[0], 65, &two[0], 32, &four[0], 32) == 1);
   tc_ok("muladd (B = G) == 10G", cr_equal(&a[0], &p10[0], 65));
-  // Equal summands: 1 * (2G) + 2 * G = 4G through the doubling path.
+  // equal summands: 1 * (2G) + 2 * G = 4G through the doubling path.
   var one: uint8[32];
   one[31] = 1;
   var p2: uint8[65];
@@ -411,7 +407,7 @@ fn internal_points() {
   for i in 0..65 { a[i] = p2[i]; }
   tc_ok("muladd equal summands", crx_p256_muladd(&a[0], 0, 65, &one[0], 32, &two[0], 32) == 1);
   tc_ok("muladd equal summands == 4G", cr_equal(&a[0], &p4[0], 65));
-  // Opposite summands: 1 * G + (n minus 1) * G is the point at infinity.
+  // opposite summands: 1 * G + (n minus 1) * G is the point at infinity.
   var nm1: uint8[32];
   crx_p256_order(&nm1[0]);
   nm1[31] = nm1[31] - 1;
@@ -432,12 +428,12 @@ fn internal_points() {
   tc_ok("muladd wrong length", crx_p256_muladd(&a[0], 0, 64, &one[0], 32, &two[0], 32) == 0);
 }
 
-// Rows of vec_i31, hex fields joined by '|': op | modulus | a | b | e | expected.
-// Unused fields are empty; integers are uint32 arrays of at most 80 words.
+// rows of vec_i31, hex fields joined by '|': op | modulus | a | b | e | expected.
+// unused fields are empty, integers are uint32 arrays of at most 80 words.
 
 const I31_WORDS: int32 = 80;
 
-// Bit length of a big-endian byte string (leading zero bits not counted).
+// bit length of a big-endian byte string (leading zero bits not counted).
 fn bits_of(p: uint8*, n: int64) -> uint32 {
   var i: int64 = 0;
   while (i < n && p[i] == 0) { i = i + 1; }
@@ -451,34 +447,34 @@ fn bits_of(p: uint8*, n: int64) -> uint32 {
   return (uint32)(n - i - 1) * 8 + b;
 }
 
-// The encoded bit length for a plain bit length.
+// the encoded bit length for a plain bit length.
 fn encoded_bits(bl: uint32) -> uint32 {
   if (bl == 0) { return 0; }
   return (((bl - 1) / 31) << 5) + ((bl - 1) % 31) + 1;
 }
 
-// Sets an integer from hex, sized to the modulus' encoded bit length.
+// sets an integer from hex, sized to the modulus' encoded bit length.
 fn load_sized(x: uint32*, hex: string, modbits: uint32) {
   var buf: uint8[300];
   var n: int64 = tc_unhex(hex, &buf[0], 300);
   var mlen: int64 = (int64)((modbits + 7) / 8);
   for i in 0..I31_WORDS { x[i] = 0; }
   if (n > mlen) {
-    // Value longer than the modulus: decode as is.
+    // value longer than the modulus: decode as is.
     crx_i31_decode(x, &buf[0], n);
   } else {
     crx_i31_decode(x, &buf[0], n);
   }
 }
 
-// Compares an integer with the expected hex value, ignoring leading zeros.
+// compares an integer with the expected hex value, ignoring leading zeros.
 fn same_value(x: uint32*, hex: string) -> bool {
   var want: uint8[300];
   var got: uint8[300];
   var n: int64 = tc_unhex(hex, &want[0], 300);
   for i in 0..300 { got[i] = 0; }
   crx_i31_encode(&got[0], 300, x);
-  // got is zero-padded to 300 bytes; want may be up to 300 bytes long.
+  // got is zero-padded to 300 bytes, want may be up to 300 bytes long.
   var pad: int64 = 300 - n;
   for i in 0..pad {
     if (got[i] != 0) { return false; }
@@ -534,7 +530,7 @@ fn i31_row(r: int32, row: string) {
       tc_ok(label, same_value(&x[0], want));
     }
   } else if (op == "add" || op == "sub") {
-    // a and b share the size of the modulus; the carry is the last char of
+    // a and b share the size of the modulus, the carry is the last char of
     // the expected field's partner row, folded into want as value|carry.
     var carry: string = tc_field(row, 4);
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
@@ -547,7 +543,7 @@ fn i31_row(r: int32, row: string) {
     }
     tc_ok(label, same_value(&x[0], want));
     tc_ok(label + " carry", (carry == "1" && c == 1) || (carry == "0" && c == 0));
-    // With ctl 0 nothing changes.
+    // with ctl 0 nothing changes.
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
     var c0: uint32 = 0;
     if (op == "add") {
@@ -609,7 +605,7 @@ fn i31_row(r: int32, row: string) {
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
     tc_ok(label + " opt", crx_i31_modpow_opt(&x[0], &eb[0], el, &m[0], m0i, &t3[0], 240) == 1);
     tc_ok(label + " opt value", same_value(&x[0], want));
-    // Too small a work area is refused and x is untouched.
+    // too small a work area is refused and x is untouched.
     crx_i31_decode_reduce(&x[0], &ab[0], al, &m[0]);
     tc_ok(
       label + " opt without room",
@@ -644,7 +640,7 @@ fn i31_numbers() {
   }
   tc_ok("ninv31 of an even value", crx_i31_ninv31(10) == 0);
 
-  // Constant-time comparisons and selection at the edges of the range.
+  // constant-time comparisons and selection at the edges of the range.
   var vals: uint32[7] = [
     (uint32)0, (uint32)1, (uint32)0x7FFFFFFF, (uint32)0x80000000, (uint32)0x80000001,
     (uint32)0xFFFFFFFE, (uint32)0xFFFFFFFF

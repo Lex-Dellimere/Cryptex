@@ -7,7 +7,7 @@ import "vectors/vec_cavp_hmac_sha384";
 import "vectors/vec_wp_hmac_sha384";
 import "vectors/vec_wp_hkdf_sha384";
 
-// Parses an unpadded lowercase hex number.
+// parses an unpadded lowercase hex number.
 fn s384_parse_hex_int(s: string) -> int64 {
   var v: int64 = 0;
   var i: int64 = 0;
@@ -21,7 +21,7 @@ fn s384_parse_hex_int(s: string) -> int64 {
   return v;
 }
 
-// Compares the first tlen bytes of the computed tag with the expected tag.
+// compares the first tlen bytes of the computed tag with the expected tag.
 fn s384_tag_check(
   label: string,
   full: uint8*,
@@ -37,7 +37,7 @@ fn s384_tag_check(
   tc_ok(label + " (" + e + ")", same == (e == "v"));
 }
 
-// Streams msg into a fresh state in pieces of the given size and checks the digest.
+// streams msg into a fresh state in pieces of the given size and checks the digest.
 fn s384_stream(label: string, msg: uint8*, n: int64, piece: int64, want: string) {
   var st: CrSha384State;
   var d: CrSha384;
@@ -201,7 +201,7 @@ fn wp_hkdf_sha384() {
   tc_ok("wp hkdf_sha384 row count", rows == VEC_WP_HKDF_SHA384_N);
 }
 
-// Extract then expand matches the one-shot call; constants and argument errors match SHA-256.
+// extract then expand matches the one-shot call, constants and argument errors match SHA-256.
 fn hkdf_sha384_api() {
   tc_ok("prk bytes", CR_HKDF_SHA384_PRK_BYTES == 48);
   tc_ok("max", CR_HKDF_SHA384_MAX == 12240);

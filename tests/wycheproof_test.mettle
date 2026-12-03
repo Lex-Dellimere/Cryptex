@@ -1,5 +1,5 @@
 // Wycheproof vectors (tests/vectors/vec_wp_*) for X25519, Ed25519, AEAD, HMAC and HKDF.
-// The last field of each row is v (must succeed and match) or i (must be rejected).
+// the last field of each row is v (must succeed and match) or i (must be rejected).
 import "cryptex/cryptex";
 import "cryptex/hash/sha1";
 import "tcheck";
@@ -12,7 +12,7 @@ import "vectors/vec_wp_hmac_sha256";
 import "vectors/vec_wp_hmac_sha512";
 import "vectors/vec_wp_hkdf";
 
-// Parses an unpadded lowercase hex number.
+// parses an unpadded lowercase hex number.
 fn wp_parse_hex_int(s: string) -> int64 {
   var v: int64 = 0;
   var i: int64 = 0;
@@ -113,17 +113,8 @@ fn wp_chachapoly() {
     if (mlen == 0) { mp = 0; }
     var plen: int64 = 99;
     tc_fill(&pt[0], 560, 255);
-    var rc: int32 = cr_chacha20poly1305_decrypt(
-      &pt[0],
-      560,
-      &plen,
-      &want[0],
-      wlen,
-      adp,
-      alen,
-      &nonce,
-      &key
-    );
+    var rc: int32 =
+        cr_chacha20poly1305_decrypt(&pt[0], 560, &plen, &want[0], wlen, adp, alen, &nonce, &key);
     if (e == "v") {
       var clen: int64 = 0;
       tc_rc(
@@ -189,7 +180,7 @@ fn wp_xchachapoly() {
   tc_ok("xchachapoly row count", rows == VEC_WP_XCHACHAPOLY_N);
 }
 
-// Compares the first tlen bytes of the computed tag with the expected tag.
+// compares the first tlen bytes of the computed tag with the expected tag.
 fn wp_tag_check(label: string, full: uint8*, fulllen: int64, want: uint8*, tlen: int64, e: string) {
   var same: bool = false;
   if (tlen >= 0 && tlen <= fulllen) {

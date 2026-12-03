@@ -39,7 +39,7 @@ const CRX_A2_LO32: uint64 = 4294967295;
   v[d] = vd;
 }
 
-// Permutation P (RFC 9106 3.5) on 16 words, eight pairs at base + q * stride; rows use
+// permutation P (RFC 9106 3.5) on 16 words, eight pairs at base + q * stride, rows use
 // base 16 * i and stride 2, columns base 2 * i and stride 16.
 @inline fn a2_p(v: uint64*, base: int32, stride: int32) {
   var i0: int32 = base;
@@ -60,8 +60,8 @@ const CRX_A2_LO32: uint64 = 4294967295;
   a2_g(v, i2 + 1, i4, i8 + 1, i14);
 }
 
-// Compression G (RFC 9106 3.5): next = (xm ? next : 0) ^ R ^ P(R), R = ref ^ prev.
-// xm is all-ones or 0; next may alias ref or prev.
+// compression G (RFC 9106 3.5): next = (xm ? next : 0) ^ R ^ P(R), R = ref ^ prev.
+// xm is all-ones or 0, next may alias ref or prev.
 fn a2_fill(prev: uint64*, ref: uint64*, next: uint64*, xm: uint64) {
   var r: uint64[128];
   for i in 0..128 {
@@ -75,7 +75,7 @@ fn a2_fill(prev: uint64*, ref: uint64*, next: uint64*, xm: uint64) {
   cr_wipe((uint8*)&r[0], 1024);
 }
 
-// Next 128 addresses of the data-independent mode: counter + 1, then addr = G(0, G(0, input)).
+// next 128 addresses of the data-independent mode: counter + 1, then addr = G(0, G(0, input)).
 fn a2_next_addresses(addr: uint64*, input: uint64*, zero: uint64*) {
   input[6] = input[6] + (uint64)1;
   a2_fill(zero, input, addr, (uint64)0);
@@ -91,7 +91,7 @@ fn a2_put32(s: CrxBlake2b*, v: uint32) {
   crx_blake2b_update(s, &b[0], 4);
 }
 
-// Variable-length hash H' (RFC 9106 3.3); outlen >= 1.
+// variable-length hash H' (RFC 9106 3.3), outlen >= 1.
 fn a2_hprime(out: uint8*, outlen: int64, inp: uint8*, inlen: int64) {
   var s: CrxBlake2b;
   var v: uint8[64];
@@ -195,7 +195,7 @@ fn a2_fill_all(mem: uint64*, seg: int64, t_cost: uint32, total: uint32) {
         } else {
           rnd = mem[prev * 128];
         }
-        // Size of the reference area (RFC 9106 section 3.4.2).
+        // size of the reference area (RFC 9106 section 3.4.2).
         var area: int64 = 0;
         if (pass == 0) {
           area = slice * seg + i - 1;
@@ -217,8 +217,8 @@ fn a2_fill_all(mem: uint64*, seg: int64, t_cost: uint32, total: uint32) {
   cr_wipe((uint8*)&addr[0], 1024);
 }
 
-/// Writes outlen (>= 4) tag bytes using m_kib (>= 8) KiB from mmap, wiped before return.
-/// returns: CR_OK; CR_E_ARG; CR_E_INTERNAL if mmap fails. On error out is not written.
+/// writes outlen (>= 4) tag bytes using m_kib (>= 8) KiB from mmap, wiped before return.
+/// returns: CR_OK, CR_E_ARG, CR_E_INTERNAL if mmap fails. on error out is not written.
 export fn crx_argon2id(
   out: uint8*,
   outlen: int64,
@@ -261,7 +261,7 @@ export fn crx_argon2id(
   a2_put32(&st, 0);
   crx_blake2b_final(&st, &h0[0]);
 
-  // First two blocks: H'(H0 || block index || lane 0), 1024 bytes each.
+  // first two blocks: H'(H0 || block index || lane 0), 1024 bytes each.
   var tmp: uint8[1024];
   for k in 0..2 {
     h0[64] = (uint8)k;

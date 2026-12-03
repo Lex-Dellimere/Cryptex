@@ -1,4 +1,4 @@
-// Generated with Python integers. Do not edit.
+// generated with Python integers. do not edit.
 
 export const VEC_I31_N: int32 = 1117;
 export var VEC_I31: string[1117] = [

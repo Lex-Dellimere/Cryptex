@@ -1,4 +1,4 @@
-// Generated from NIST CAVP SHA384ShortMsg/LongMsg. Do not edit.
+// generated from NIST CAVP SHA384ShortMsg/LongMsg. do not edit.
 
 export const VEC_CAVP_SHA384_N: int32 = 145;
 export var VEC_CAVP_SHA384: string[145] = [

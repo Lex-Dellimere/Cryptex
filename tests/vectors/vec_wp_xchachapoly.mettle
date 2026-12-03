@@ -1,5 +1,5 @@
-// Generated from Wycheproof d17cc89fa5c8. Do not edit.
-// Skipped (sizes the API does not take): 9.
+// generated from Wycheproof d17cc89fa5c8. do not edit.
+// skipped (sizes the API does not take): 9.
 
 export const VEC_WP_XCHACHAPOLY_N: int32 = 306;
 export var VEC_WP_XCHACHAPOLY: string[306] = [

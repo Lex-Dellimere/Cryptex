@@ -55,7 +55,7 @@ fn main() -> int32 {
     t2.b[last] = 65;
   }
   tc_ok("tampered hash fails", !cr_pwhash_verify(&t2, pw.chars, (int64)pw.length));
-  // Garbage and unterminated hashes fail closed.
+  // garbage and unterminated hashes fail closed.
   var g: CrPwHash;
   cr_pwhash_from_text(&g, "$argon2id$v=19$m=65536,t=2,p=1$garbage");
   tc_ok("garbage fails", !cr_pwhash_verify(&g, pw.chars, (int64)pw.length));
@@ -77,7 +77,7 @@ fn main() -> int32 {
   tc_rc("limits sensitive", cr_pwhash_preset_limits(CR_PW_SENSITIVE, &ops, &mem), CR_OK);
   tc_ok("sensitive = t4 m1GiB", ops == 4 && mem == 1073741824);
 
-  // Moderate preset round trip (256 MiB).
+  // moderate preset round trip (256 MiB).
   var hm: CrPwHash;
   tc_rc("hash moderate", cr_pwhash_str(&hm, pw.chars, (int64)pw.length, CR_PW_MODERATE), CR_OK);
   tc_ok("moderate verify", cr_pwhash_verify(&hm, pw.chars, (int64)pw.length));

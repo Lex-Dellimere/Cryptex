@@ -1,4 +1,4 @@
-// Generated from NIST CAVP 186-4 SigVer.rsp [P-256, SHA-256/384/512]. Do not edit.
+// generated from NIST CAVP 186-4 SigVer.rsp [P-256, SHA-256/384/512]. do not edit.
 
 export const VEC_CAVP_ECDSA_256_N: int32 = 45;
 export var VEC_CAVP_ECDSA_256: string[45] = [

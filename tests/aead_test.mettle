@@ -37,7 +37,7 @@ fn main() -> int32 {
   );
   tc_ok("A.3.1 plaintext back", olen == mlen && cr_equal(&out[0], pt.chars, mlen));
 
-  // Fail closed: every failure gives CR_E_VERIFY, length 0, wiped output.
+  // fail closed: every failure gives CR_E_VERIFY, length 0, wiped output.
   ct[5] = ct[5] ^ 1;
   tc_fill(&out[0], 160, 255);
   olen = 99;

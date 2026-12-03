@@ -5,16 +5,14 @@ import "cryptex/core/types";
 import "cryptex/core/util";
 import "cryptex/cipher/aead";
 
-/// Bytes a sealed message adds to the plaintext: 24-byte nonce + 16-byte tag.
+/// bytes a sealed message adds to the plaintext: 24-byte nonce + 16-byte tag.
 export const CR_SEAL_OVERHEAD: int64 = 40;
 
-/// The format version in the first nonce byte; cr_open accepts only this one.
+/// the format version in the first nonce byte, cr_open accepts only this one.
 export const CR_SEAL_VERSION: int32 = 1;
 
-/// Encrypts msg with a fresh nonce and authenticates ad; out is nonce || ciphertext || tag.
-/// out must not overlap msg. The caller wipes key and msg when done.
-/// returns: CR_OK with *out_len = mlen + 40;
-/// CR_E_SPACE if out_cap is too small; CR_E_ARG; CR_E_INTERNAL.
+/// encrypts msg with a fresh nonce and authenticates ad, out is nonce || ciphertext || tag.
+/// returns: CR_OK with *out_len = mlen + 40, CR_E_SPACE, CR_E_ARG, CR_E_INTERNAL
 export fn cr_seal(
   out: uint8*,
   out_cap: int64,
@@ -51,9 +49,8 @@ export fn cr_seal(
   return CR_OK;
 }
 
-/// Verifies and decrypts a cr_seal message; on any failure *out_len = 0 and out is wiped.
-/// out must not overlap sealed. The caller wipes key and the plaintext when done.
-/// returns: CR_OK; CR_E_VERIFY (bad tag, slen < 40, wrong version); CR_E_SPACE; CR_E_ARG.
+/// verifies and decrypts a cr_seal message, out must not overlap sealed, on failure out is wiped.
+/// returns: CR_OK, CR_E_VERIFY (bad tag, slen < 40, wrong version), CR_E_SPACE, CR_E_ARG
 export fn cr_open(
   out: uint8*,
   out_cap: int64,

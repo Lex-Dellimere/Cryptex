@@ -1,9 +1,8 @@
 // RSA PKCS#1 v1.5 and PSS signing (RFC 8017) on CAVP SigGen15 rows.
-// The PSS rows use a fixed salt and were checked with OpenSSL.
+// the PSS rows use a fixed salt and were checked with OpenSSL.
 
-// Row format, hex fields joined by '|':
-//   kind (pkcs1 or pss) | hash (256, 384, 512) | n | e | p | q | dp | dq |
-//   qinv | message | salt | signature
+// row format, hex fields joined by '|': kind (pkcs1 or pss) | hash (256, 384, 512) | n | e | p | q
+// | dp | dq | qinv | message | salt | signature
 import "cryptex/rsa/rsa";
 import "cryptex/hash/hash";
 import "cryptex/core/status";
@@ -255,7 +254,7 @@ fn edges(label: string, row: string) {
   tc_rc(label + " base case", sign_any(&c, &k, &out[0], 520, &ol, pss), CR_OK);
   tc_ok(label + " base case verifies", ol == c.nl && verify(&c, &out[0], ol));
 
-  // Exactly the modulus length of room is enough.
+  // exactly the modulus length of room is enough.
   for i in 0..520 { out[i] = 0xA5; }
   tc_rc(label + " capacity equal to the modulus", sign_any(&c, &k, &out[0], c.nl, &ol, pss), CR_OK);
   tc_ok(
@@ -263,7 +262,7 @@ fn edges(label: string, row: string) {
     ol == c.nl && verify(&c, &out[0], ol) && out[c.nl] == 0xA5
   );
 
-  // One byte less: CR_E_SPACE, nothing written, the length needed returned.
+  // one byte less: CR_E_SPACE, nothing written, the length needed returned.
   for i in 0..520 { out[i] = 0xA5; }
   ol = 0;
   tc_rc(label + " capacity one short", sign_any(&c, &k, &out[0], c.nl - 1, &ol, pss), CR_E_SPACE);
@@ -370,7 +369,7 @@ fn edges(label: string, row: string) {
   bad.dp_len = 513;
   tc_rc(label + " oversized dp", sign_any(&c, &bad, &out[0], 520, &ol, pss), CR_E_ARG);
 
-  // Even values, on copies of the key bytes.
+  // even values, on copies of the key bytes.
   var ev: SignCase = c;
   var kv: CrRsaPrivate;
   key_of(&ev, &kv);
@@ -402,7 +401,7 @@ fn edges(label: string, row: string) {
   tc_rc(label + " wrong modulus", sign_any(&ev, &kv, &out[0], 520, &ol, pss), CR_E_INTERNAL);
   tc_ok(label + " wrong modulus wiped", all_zero(&out[0], c.nl));
 
-  // Leading zero bytes on the modulus and the exponent are ignored.
+  // leading zero bytes on the modulus and the exponent are ignored.
   var z: SignCase = c;
   var i: int64 = c.nl;
   while (i > 0) {
@@ -480,7 +479,7 @@ fn main() -> int32 {
   tc_ok(
     "sample rows found",
     g_first_pkcs1_2048.length > 0 && g_first_pkcs1_3072.length > 0 && g_first_pss_2048.length > 0 &&
-      g_first_pss_3072.length > 0
+    g_first_pss_3072.length > 0
   );
   faults();
   edges("pkcs1 2048 edge", g_first_pkcs1_2048);

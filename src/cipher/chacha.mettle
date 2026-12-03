@@ -15,12 +15,12 @@ fn crx_chacha_level() -> uint32 {
   return l - (uint32)1;
 }
 
-/// Loads a little-endian uint32.
+/// loads a little-endian uint32.
 export fn crx_ld32(p: uint8*) -> uint32 {
   return (uint32)p[0] | ((uint32)p[1] << 8) | ((uint32)p[2] << 16) | ((uint32)p[3] << 24);
 }
 
-/// Stores a little-endian uint32.
+/// stores a little-endian uint32.
 export fn crx_st32(p: uint8*, v: uint32) {
   p[0] = (uint8)(v & (uint32)0xff);
   p[1] = (uint8)((v >> 8) & (uint32)0xff);
@@ -66,7 +66,7 @@ fn crx_chacha_rounds(x: uint32*) {
   }
 }
 
-/// ChaCha20 block function (RFC 8439 2.3); writes 64 bytes to out.
+/// ChaCha20 block function (RFC 8439 2.3), writes 64 bytes to out.
 export fn crx_chacha20_block(key: uint8*, counter: uint32, nonce12: uint8*, out: uint8*) {
   var s: uint32[16];
   var w: uint32[16];
@@ -98,7 +98,7 @@ export fn crx_chacha20_block(key: uint8*, counter: uint32, nonce12: uint8*, out:
   cr_wipe((uint8*)&w[0], 64);
 }
 
-/// XORs n bytes with the keystream from block counter on (RFC 8439 2.4); out may equal inp.
+/// XORs n bytes with the keystream from block counter on (RFC 8439 2.4), out may equal inp.
 export fn crx_chacha20_xor(
   out: uint8*,
   inp: uint8*,
@@ -164,7 +164,7 @@ export fn crx_chacha20_xor(
   cr_wipe(&ks[0], 64);
 }
 
-/// Derives a 32-byte subkey from key and a 16-byte nonce (draft-irtf-cfrg-xchacha-03 2.2).
+/// derives a 32-byte subkey from key and a 16-byte nonce (draft-irtf-cfrg-xchacha-03 2.2).
 export fn crx_hchacha20(out: uint8*, key: uint8*, nonce16: uint8*) {
   var x: uint32[16];
   x[0] = (uint32)0x61707865;
