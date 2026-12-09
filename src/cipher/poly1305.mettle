@@ -3,7 +3,8 @@
 import "cryptex/core/util";
 import "cryptex/cipher/chacha";
 import "cryptex/cipher/poly1305_x86_64" if x86_64;
-import "cryptex/cipher/poly1305_aarch64" if aarch64;
+import "cryptex/cipher/poly1305_none" if aarch64;
+import "cryptex/cipher/poly1305_none" if riscv64;
 
 /// 26-bit limbs, plus h0, h1, h2, r0, r1 in base 2^64 on x86-64.
 export struct CrxPoly1305 {

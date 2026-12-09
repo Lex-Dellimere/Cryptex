@@ -4,7 +4,8 @@ import "cryptex/core/util";
 import "tcheck";
 
 import "cryptex/hash/sha256_hw_x86_64" if x86_64;
-import "cryptex/hash/sha256_hw_aarch64" if aarch64;
+import "cryptex/hash/sha256_hw_none" if aarch64;
+import "cryptex/hash/sha256_hw_none" if riscv64;
 
 var g_data: uint8[1400];
 var g_k: uint32[64] = [

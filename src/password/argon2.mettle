@@ -1,7 +1,8 @@
 // Argon2id v1.3 (RFC 9106) for cr_pwhash_*, with one lane and no key or associated data.
 
 import "cryptex/core/sys_x86_64" if x86_64;
-import "cryptex/core/sys_aarch64" if aarch64;
+import "cryptex/core/sys_generic" if aarch64;
+import "cryptex/core/sys_generic" if riscv64;
 import "cryptex/core/status";
 import "cryptex/core/util";
 import "cryptex/hash/blake2b";

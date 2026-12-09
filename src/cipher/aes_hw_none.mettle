@@ -1,4 +1,4 @@
-// AArch64 stand-ins for the x86-64 AES hardware path, crx_aes_hw_available returns 0.
+// stand-ins for the x86-64 AES path on aarch64 and riscv64, crx_aes_hw_available returns 0.
 
 export fn crx_aes_hw_available() -> uint32 {
   return 0;

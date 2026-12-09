@@ -7,7 +7,8 @@ import "cryptex/core/util";
 import "cryptex/cipher/aes";
 import "cryptex/cipher/ghash";
 import "cryptex/cipher/aes_hw_x86_64" if x86_64;
-import "cryptex/cipher/aes_hw_aarch64" if aarch64;
+import "cryptex/cipher/aes_hw_none" if aarch64;
+import "cryptex/cipher/aes_hw_none" if riscv64;
 
 /// an AES-GCM key: expanded round keys and the GHASH key.
 /// zero it when declared, set it up with cr_aes_gcm_init and wipe it with cr_aes_gcm_wipe.

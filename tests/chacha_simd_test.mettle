@@ -4,7 +4,8 @@ import "cryptex/core/util";
 import "tcheck";
 
 import "cryptex/cipher/chacha_hw_x86_64" if x86_64;
-import "cryptex/cipher/chacha_hw_aarch64" if aarch64;
+import "cryptex/cipher/chacha_hw_none" if aarch64;
+import "cryptex/cipher/chacha_hw_none" if riscv64;
 
 var g_src: uint8[2700];
 var g_dst: uint8[2700];
