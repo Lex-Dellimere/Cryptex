@@ -2,7 +2,8 @@
 
 import "cryptex/core/status";
 import "cryptex/core/sys_x86_64" if x86_64;
-import "cryptex/core/sys_aarch64" if aarch64;
+import "cryptex/core/sys_generic" if aarch64;
+import "cryptex/core/sys_generic" if riscv64;
 
 // getrandom(2) returns at most 33554431 bytes per call.
 const CR_RANDOM_CHUNK: int64 = 33554431;

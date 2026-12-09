@@ -1,4 +1,4 @@
-// AArch64 stand-ins for the x86-64 SIMD ChaCha20 path, crx_chacha_hw_level returns 0.
+// stand-ins for the x86-64 SIMD ChaCha20 path on aarch64 and riscv64: the level is 0.
 
 export fn crx_chacha_hw_level() -> uint32 {
   return 0;

@@ -3,7 +3,8 @@
 import "cryptex/core/status";
 import "cryptex/core/util";
 import "cryptex/hash/sha256_hw_x86_64" if x86_64;
-import "cryptex/hash/sha256_hw_aarch64" if aarch64;
+import "cryptex/hash/sha256_hw_none" if aarch64;
+import "cryptex/hash/sha256_hw_none" if riscv64;
 
 var g_crx_k256: uint32[64] = [
   (uint32)0x428a2f98, (uint32)0x71374491, (uint32)0xb5c0fbcf, (uint32)0xe9b5dba5,
